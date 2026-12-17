@@ -1,0 +1,104 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>首页改版</title>
+<style>
+  body{margin:0;padding:20px;background:#f3f1ea;color:#1f2937;
+       font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:17px;margin:0 0 6px;color:#374151;font-weight:600}
+  h2{font-size:12px;margin:0 0 14px;color:#9ca3af;font-weight:400}
+  .wrap{display:flex;gap:18px;align-items:flex-start}
+  .col{width:352px}
+  .cap{font-size:11.5px;color:#6b7280;margin:0 0 6px 2px;line-height:1.5}
+  .cap b{color:#b45309}
+  .phone{background:linear-gradient(#fff7ee,#ffe9d2);border-radius:22px;padding:12px;
+         box-shadow:0 2px 10px rgba(0,0,0,.08);display:flex;flex-direction:column;
+         height:762px;box-sizing:border-box}
+  .phone.old{height:auto}
+  .hdr{display:flex;flex-direction:column;justify-content:space-between}
+  .h{text-align:center;font:400 36px/1.1 sans-serif;color:#5a2d00}
+  .st{text-align:center;font:400 15px/1.4 sans-serif;color:#8a5a2b}
+  .sec{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+  .wide{position:relative;background:#ff7a18;border-radius:16px;border:3px solid rgba(255,255,255,.6);
+        padding:12px 14px;color:#fff}
+  .wide .tt{font:400 22px/1.2 sans-serif}
+  .wide .ts{font:400 11.5px/1.4 sans-serif;color:rgba(255,255,255,.92);margin-top:2px}
+  .wide .arrow{position:absolute;right:14px;top:50%;transform:translateY(-50%);font:400 22px/1 sans-serif;opacity:.85}
+  .lab{display:flex;justify-content:space-between;align-items:center;height:24px;padding:0 4px}
+  .lab span{font:400 13px/1 sans-serif;color:#a06a33}
+  .lab i{font:400 12px/1 sans-serif;color:#b99274;font-style:normal}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .chips{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+  .chips b{display:block;text-align:center;font:400 13px/26px sans-serif;border-radius:9px;
+           background:rgba(255,255,255,.78);color:#a06a33;border:1.5px solid rgba(255,122,24,.38)}
+  .chips b.on{background:#ff7a18;color:#fff;border-color:#ff7a18}
+  .mid{display:flex;flex-direction:column;justify-content:center}
+  .grid.units{gap:10px}
+  .tail{margin-top:auto}
+  .pill{background:#ff7a18;border-radius:14px;border:2.5px solid rgba(255,255,255,.6);
+        color:#fff;display:flex;align-items:center;justify-content:space-between;
+        padding:0 12px;gap:6px;overflow:hidden;box-sizing:border-box}
+  .pill.u{flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;line-height:1}
+  .pill.u .tag{font:400 12px/1 sans-serif;color:rgba(255,255,255,.78)}
+  .pill.u .nm{font-weight:400;line-height:1.05;white-space:nowrap}
+.pill.u.solo{justify-content:center}
+.pill.u .solo1{font:400 22px/1.05 sans-serif}
+  .pill b{font:400 22px/1 sans-serif;white-space:nowrap}
+  .pill b.sm{font-size:14px}
+  .pill i{font:400 13px/1 sans-serif;color:rgba(255,255,255,.88);font-style:normal;
+          white-space:nowrap}
+  .best{text-align:center;font:400 13px/1 sans-serif;color:#b06a2b;margin:12px 0 2px}
+  .note{font-size:10.5px;color:#a8998a;line-height:1.6;margin-top:8px}
+</style></head><body>
+  <h1>首页：一页直达 + 按钮高度随单元数自适应（不再模块内留白）</h1>
+  <h2>按 iPhone 812 屏实测几何复刻：每册最后一张是「全部单元」（整册合并练），卡片数 7~8 张 → 都是 4 行 79px</h2>
+  <div class="wrap">
+    <div class="col">
+      <p class="cap">改前：一级只有 2 张卡，点「找字母」再进一层</p>
+      <div class="phone old">
+  <div class="h">字母拼拼</div>
+  <div class="st">选择一个模式开始吧</div>
+  <div class="sec"><div class="wide"><div class="tt">找字母</div><div class="ts">听音找字母</div><div class="arrow">›</div></div><div class="wide"><div class="tt">拼单词</div><div class="ts">按序拼单词</div><div class="arrow">›</div></div></div>
+  <div class="best">最高分　掉落 0　·　点点 0</div>
+  <div class="note">点「找字母」还要再进一层，才看到字母掉落 / 字母点点</div>
+</div>
+    </div>
+    <div class="col">
+      <p class="cap">三上 7 单元 + 全部单元 = 8 张 → 4 行，按钮 <b>79px</b>，全部单元在右下</p>
+      <div class="phone" style="--ph:79px">
+  <div class="hdr" style="height:290px">
+    <div class="h">字母拼拼</div>
+    <div class="st">找字母 · 选单元拼单词</div>
+    <div class="lab"><span>找字母</span><i>最高 0 / 0</i></div>
+    <div class="grid tight"><div class="pill" style="height:79px"><b>字母掉落</b><i>抢点</i></div><div class="pill" style="height:79px"><b>字母点点</b><i>清屏</i></div></div>
+    <div class="lab"><span>拼单词</span><i>三上</i></div>
+    <div class="chips"><b class="on">三上</b><b>三下</b><b>四上</b><b>四下</b><b>五上</b><b>六上</b></div>
+  </div>
+  <div class="mid" style="height:361px">
+    <div class="grid units" style="gap:15px"><div class="pill u solo" style="height:79px"><div class="solo1">Welcome</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 1</div><div class="nm" style="font-size:22px">Greetings</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 2</div><div class="nm" style="font-size:22px">Colours</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 3</div><div class="nm" style="font-size:20px">Numbers and<br>animals</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 4</div><div class="nm" style="font-size:22px">School<br>things</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 5</div><div class="nm" style="font-size:22px">In the<br>classroom</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 6</div><div class="nm" style="font-size:22px">Family</div></div><div class="pill u" style="height:79px"><div class="tag">All</div><div class="nm" style="font-size:22px">全部单元</div></div></div>
+  </div>
+  <div class="tail">
+    <div class="lab"><span>查词典</span><i>共 957 词</i></div>
+    <div class="pill" style="height:79px"><b>词典</b><i>中英都能搜</i></div>
+  </div>
+</div>
+    </div>
+    <div class="col">
+      <p class="cap">三下 6 单元 + 全部单元 = 7 张 → 4 行，同样 <b>79px</b>，全部单元在末格</p>
+      <div class="phone" style="--ph:79px">
+  <div class="hdr" style="height:290px">
+    <div class="h">字母拼拼</div>
+    <div class="st">找字母 · 选单元拼单词</div>
+    <div class="lab"><span>找字母</span><i>最高 0 / 0</i></div>
+    <div class="grid tight"><div class="pill" style="height:79px"><b>字母掉落</b><i>抢点</i></div><div class="pill" style="height:79px"><b>字母点点</b><i>清屏</i></div></div>
+    <div class="lab"><span>拼单词</span><i>三下</i></div>
+    <div class="chips"><b>三上</b><b class="on">三下</b><b>四上</b><b>四下</b><b>五上</b><b>六上</b></div>
+  </div>
+  <div class="mid" style="height:361px">
+    <div class="grid units" style="gap:15px"><div class="pill u" style="height:79px"><div class="tag">Unit 1</div><div class="nm" style="font-size:22px">School<br>things</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 2</div><div class="nm" style="font-size:22px">My body</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 3</div><div class="nm" style="font-size:22px">Family</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 4</div><div class="nm" style="font-size:22px">Food</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 5</div><div class="nm" style="font-size:22px">Toys</div></div><div class="pill u" style="height:79px"><div class="tag">Unit 6</div><div class="nm" style="font-size:22px">Party</div></div><div class="pill u" style="height:79px"><div class="tag">All</div><div class="nm" style="font-size:22px">全部单元</div></div></div>
+  </div>
+  <div class="tail">
+    <div class="lab"><span>查词典</span><i>共 957 词</i></div>
+    <div class="pill" style="height:79px"><b>词典</b><i>中英都能搜</i></div>
+  </div>
+</div>
+    </div>
+  </div>
+</body></html>

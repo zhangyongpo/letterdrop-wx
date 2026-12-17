@@ -22,6 +22,16 @@ const API_LIST = [
   'onTouchMove',
   'onTouchEnd',
   'requestAnimationFrame',
+  // 软键盘：词典页的搜索框用系统键盘输入（canvas 里没有 DOM 输入控件）
+  'showKeyboard',
+  'hideKeyboard',
+  'onKeyboardInput',
+  'onKeyboardConfirm',
+  'offKeyboardInput',
+  'offKeyboardConfirm',
+  // 生命周期：切后台 / 回前台（停音频、暂停计时、恢复渲染节奏）
+  'onHide',
+  'onShow',
   // 转发分享：打开右上角菜单 + 自定义卡片 + 游戏内主动转发
   'showShareMenu',
   'onShareAppMessage',

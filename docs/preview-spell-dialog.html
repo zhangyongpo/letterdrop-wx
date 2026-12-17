@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>答对弹框样式预览</title>
+<style>
+  html,body{width:390px;box-sizing:border-box;margin:0}
+  body{padding:16px 14px 26px;background:#f3f1ea;color:#1f2937;
+       font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:15px;margin:0 0 12px;color:#6b7280;font-weight:600}
+  .wrap{display:flex;flex-direction:column;gap:16px}
+  .card{position:relative;width:100%;box-sizing:border-box;border-radius:20px;background:#fff;
+        box-shadow:0 2px 10px rgba(0,0,0,.10);padding:18px 22px 16px}
+  .title{text-align:center;font:700 26px/1 sans-serif;color:#2e7d32;margin-bottom:16px}
+  .staff{position:relative;height:70px;border:1.4px solid rgba(90,150,210,.45);border-radius:10px}
+  .ln{position:absolute;left:8px;right:8px;height:1px;background:rgba(90,150,210,.50)}
+  .ln.l1,.ln.l2{background:rgba(90,150,210,.26)}
+  .ln.l0{top:7px} .ln.l1{top:24.6px} .ln.l2{top:42.2px} .ln.l3{top:59.8px}
+  /* 字母基线对齐第 3 条线（top:42.2px）：盒子底边 = 基线 + 字体下伸部（约 0.2em），故 bottom = 70 - (42.2 + 7.2) ≈ 20.6 */
+  .letters{position:absolute;left:10px;right:10px;bottom:20.6px;text-align:center;white-space:nowrap;
+           font:400 36px/1 "Andika","Segoe UI",sans-serif}
+  .letters span{display:inline}
+  .meaning{text-align:center;font:400 20px/1 sans-serif;color:#8a5a2b;margin:16px 0 0}
+  .btns{display:flex;gap:12px;margin-top:18px}
+  .btn{flex:1;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+       font:700 15px/1 sans-serif}
+  .ghost{background:#fff;border:2px solid #ff7a18;color:#ff7a18}
+  .solid{background:#ff7a18;color:#fff}
+  .cap{font-size:11.5px;color:#9ca3af;margin-top:6px;text-align:center}
+</style></head>
+<body>
+  <h1>答对弹框（单格，回到原来的样式）</h1>
+  <div class="wrap">
+    <div>
+      
+  <div class="card">
+    <div class="title">拼对啦！</div>
+    
+  <div class="staff">
+    <i class="ln l0"></i><i class="ln l1"></i><i class="ln l2"></i><i class="ln l3"></i>
+    <div class="letters" style="color:#5a2d00"><span>b</span><span>u</span><span>t</span><span>t</span><span>e</span><span>r</span><span>f</span><span>l</span><span>y</span></div>
+  </div>
+    <div class="meaning">蝴蝶</div>
+    <div class="btns">
+      <div class="btn ghost">听发音</div>
+      <div class="btn solid">下一个</div>
+    </div>
+  </div>
+      <div class="cap">字母坐在第 3 条线上（中格底），不再贴最下面一条线</div>
+    </div>
+    <div>
+      
+  <div class="card">
+    <div class="title">拼对啦！</div>
+    
+  <div class="staff">
+    <i class="ln l0"></i><i class="ln l1"></i><i class="ln l2"></i><i class="ln l3"></i>
+    <div class="letters" style="color:#5a2d00"><span>t</span><span>w</span><span>o</span></div>
+  </div>
+    <div class="meaning">二</div>
+    <div class="btns">
+      <div class="btn ghost">听发音</div>
+      <div class="btn solid">下一个</div>
+    </div>
+  </div>
+      <div class="cap">整词认读：和可拼词长得一模一样</div>
+    </div>
+    <div>
+      
+  <div class="card">
+    <div class="title">拼对啦！</div>
+    
+  <div class="staff">
+    <i class="ln l0"></i><i class="ln l1"></i><i class="ln l2"></i><i class="ln l3"></i>
+    <div class="letters" style="color:#5a2d00"><span>c</span><span>h</span><span>o</span><span>c</span><span>o</span><span>l</span><span>a</span><span>t</span><span>e</span></div>
+  </div>
+    <div class="meaning">巧克力</div>
+    <div class="btns">
+      <div class="btn ghost">听发音</div>
+      <div class="btn solid">下一个</div>
+    </div>
+  </div>
+      <div class="cap">9 字母长词：字号自动收小，不出格</div>
+    </div>
+    <div>
+      
+  <div class="card">
+    <div class="title">连对啦！</div>
+    
+  <div class="staff">
+    <i class="ln l0"></i><i class="ln l1"></i><i class="ln l2"></i><i class="ln l3"></i>
+    <div class="letters" style="color:#5a2d00"><span>c</span><span>a</span><span>t</span></div>
+  </div>
+    <div class="meaning">猫</div>
+    <div class="btns">
+      <div class="btn ghost">听发音</div>
+      <div class="btn solid">继续</div>
+    </div>
+  </div>
+      <div class="cap">连对啦：同样一格，按钮是「继续」</div>
+    </div>
+  </div>
+</body></html>

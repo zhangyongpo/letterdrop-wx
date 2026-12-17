@@ -1,0 +1,62 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>认读块：音素切分</title>
+<style>
+  body{margin:0;padding:22px;background:#faf7f2;color:#2f2418;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{font-size:12px;color:#8a7d6d;margin-bottom:14px;line-height:1.6}
+  .stats{display:flex;gap:8px;margin-bottom:16px}
+  .stat{background:#fff;border:1px solid #eadfd0;border-radius:10px;padding:8px 12px;font-size:12px;color:#6b5d4c}
+  .stat b{display:block;font-size:17px;color:#b4571f;margin-bottom:2px}
+  .row{background:#fff;border:1px solid #ece1d2;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .row.same{opacity:.62}
+  .head{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+  .word{font:700 17px/1.2 "Andika","Segoe UI",sans-serif}
+  .tag{font-size:11px;color:#a8998a;background:#f6efe4;border-radius:6px;padding:2px 6px}
+  .line{display:flex;align-items:center;gap:6px;margin:5px 0;flex-wrap:wrap}
+  .lbl{width:16px;font-size:11px;color:#9c8f7e;flex:none}
+  .blk{display:inline-block;font:400 19px/1 "Andika","Segoe UI",sans-serif;color:#5a2d00;
+       background:#fdf1e0;border:1.5px solid #f3d4ac;border-radius:9px;padding:6px 7px;margin-right:7px}
+  .blk.new{background:#eef7ff;border-color:#b9d9f5;color:#1d4e79}
+  .n{font-size:11px;color:#a8998a;margin-left:auto}
+</style></head><body>
+  <h1>「整体认读」候选块：音图切分 → 音素切分</h1>
+  <div class="sub">块界改成「落在发音界上」：每块至少一个音、哑字母并入前块。<br>
+  只改这一个模块，普通拼写、查词页、闪卡、结果弹框全部保持原样。</div>
+  <div class="stats">
+    <div class="stat"><b>606</b>认读词池</div>
+    <div class="stat"><b>538</b>按音素对齐</div>
+    <div class="stat"><b>2645 → 2510</b>总块数</div>
+  </div>
+  <div class="row">
+    <div class="head"><span class="word">cake</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">c</span><span class="blk">a</span><span class="blk">k</span><span class="blk">e</span><span class="n">4 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">c</span><span class="blk new">a</span><span class="blk new">ke</span><span class="n">3 块</span></div>
+  </div><div class="row">
+    <div class="head"><span class="word">table</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">t</span><span class="blk">a</span><span class="blk">b</span><span class="blk">l</span><span class="blk">e</span><span class="n">5 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">t</span><span class="blk new">a</span><span class="blk new">b</span><span class="blk new">le</span><span class="n">4 块</span></div>
+  </div><div class="row">
+    <div class="head"><span class="word">apple</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">a</span><span class="blk">pp</span><span class="blk">l</span><span class="blk">e</span><span class="n">4 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">a</span><span class="blk new">pp</span><span class="blk new">le</span><span class="n">3 块</span></div>
+  </div><div class="row same">
+    <div class="head"><span class="word">butterfly</span><span class="tag">未变</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">b</span><span class="blk">u</span><span class="blk">tt</span><span class="blk">er</span><span class="blk">f</span><span class="blk">l</span><span class="blk">y</span><span class="n">7 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">b</span><span class="blk new">u</span><span class="blk new">tt</span><span class="blk new">er</span><span class="blk new">f</span><span class="blk new">l</span><span class="blk new">y</span><span class="n">7 块</span></div>
+  </div><div class="row">
+    <div class="head"><span class="word">little</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">l</span><span class="blk">i</span><span class="blk">tt</span><span class="blk">l</span><span class="blk">e</span><span class="n">5 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">l</span><span class="blk new">i</span><span class="blk new">tt</span><span class="blk new">le</span><span class="n">4 块</span></div>
+  </div><div class="row">
+    <div class="head"><span class="word">people</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">p</span><span class="blk">eo</span><span class="blk">p</span><span class="blk">l</span><span class="blk">e</span><span class="n">5 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">p</span><span class="blk new">eo</span><span class="blk new">p</span><span class="blk new">le</span><span class="n">4 块</span></div>
+  </div><div class="row">
+    <div class="head"><span class="word">noodles</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">n</span><span class="blk">oo</span><span class="blk">d</span><span class="blk">l</span><span class="blk">e</span><span class="blk">s</span><span class="n">6 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">n</span><span class="blk new">oo</span><span class="blk new">d</span><span class="blk new">le</span><span class="blk new">s</span><span class="n">5 块</span></div>
+  </div><div class="row">
+    <div class="head"><span class="word">goodbye</span><span class="tag">音素切分</span></div>
+    <div class="line"><span class="lbl">旧</span><span class="blk">g</span><span class="blk">oo</span><span class="blk">d</span><span class="blk">b</span><span class="blk">y</span><span class="blk">e</span><span class="n">6 块</span></div>
+    <div class="line"><span class="lbl">新</span><span class="blk new">g</span><span class="blk new">oo</span><span class="blk new">d</span><span class="blk new">b</span><span class="blk new">ye</span><span class="n">5 块</span></div>
+  </div>
+</body></html>

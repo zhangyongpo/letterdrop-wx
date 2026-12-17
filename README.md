@@ -1,9 +1,27 @@
 # 字母拼拼 · 微信小游戏（letterdrop-wx）
+- **列表页卡顿治理**（单词列表 / 查词典）：① 以前词典页只要有一行单元标题放不下，就会靠 `markDirty()` 把自己顶到 60fps 全量重绘整页；现在改成登记 `marqueeDirty`，由主循环按 30fps 排队（24px/s 每帧不到 1px，看不出差别），绘制开销直接砍半。② `lexFilter()` 的结果按「册 + 关键词」缓存最近 8 组——原来每帧都要对 957 个词做一次 filter + sort，滚动和跑马灯都会发涩。③ 「命中 3 / 957 词」的分母改走 `lexScopedTotal()` 缓存，不再每帧 filter 一遍。④ `glyphUnits()` 的音图切分结果按单词缓存（原来单词列表每行每帧都重跑一次正则切分），上表 1500 条自动清空。⑤ 新增 `tools/check_perf.js`（5 项：词条表单次构建、筛选缓存复用、切分缓存、跑马灯不再满帧、行距 94 未回退），连同全套自检与 `BUILD_OK` 一起跑。
+- **词典第三行：左对齐 + 带单元编号**：① 所属单元原来右对齐到小喇叭左侧（`drawMarqueeRight`），现在改成左对齐，长标题超宽时新写的 `drawMarqueeLeft()` 先停 1.2 秒再整行左移循环（24px/s），读起来比一直滚更省力；② 三上几个单元原来只有「Greetings」这种纯英文名、没有编号，与其他册的「Unit 5 · Shapes are fun」不一致，现在 `lexEntries()` 的 `unitEn` 改用 `chapterLabelEn()`，统一成 `Unit 1 · Greetings`；`Plays · 剧本词汇` 这类没有英文名的只留前缀 `Plays`（`chapterLabelEn` 的兜底从整条 name 改成 `splitUnitTitle().main`，词典里不会再混进中文）。
+- **词典行改成一词三排**：每张卡从两排（单词+中文 / 右侧年级+单元）改成三排——第一排单词、第二排中文、第三排所属单元（英文标题，超宽仍走 `drawMarqueeRight` 循环滚动，可用宽从 122 放到整行左侧），卡高 62→86、行距 94（三行按卡片中心对称：中心偏上 20px / 中心 +5px / 中心 +25px，上下各留 12px）；右侧只剩「年级 + 小喇叭」并排居中，年级贴喇叭左边。`__debug.dictRows()` 的行距口径同步 94，`tools/check_dict.js` 的「行距统一」与「滚动不越界」断言跟着改。
+- **全站取消加粗**：`game.js` 里 88 处 `bold` 全部去掉（`ctx.font = 'bold NNpx …'`、`'bold ' + …`、选中态 `(on ? 'bold ' : '')`），标题、按钮、弹框提示、字母点点的大字、拼读高亮统一改常规字重，层级只靠字号与颜色。`tools/gen_preview_nav.js` 的 `font:700` 同步为 400。
+- **按钮文字去粗**：首页按钮标题与单元名原来都是 `bold`，中文笔画密，看着发黑。现改成常规字重（`normal`）且字号定在 22px（24 试过仍偏满），`fitUnitName` 的测量口径同步改成常规（否则按 bold 量宽度会误判放不下、白降字号）；册次 chip、组名、页面标题仍保留 bold 做层级对比，单元标签本来就是常规。
+- **首页字号统一成一套层级**：原来同一屏里从 42px 标题到 11px 小字跳得太狠，按钮里的字也各写各的——主卡标题 30、单元大字 26/22 随名字长短变、单元标签 13.4、副标 18。现在收敛成一档一档：页面标题 36 / 副标 15，组名 13（右侧统计 12），按钮标题 24（中文「字母掉落」「字母点点」「词典」与英文单元名同号同重），按钮副标 13，单元标签 `Unit 1` 12，册次 chip 13。中文笔画密度高于英文，同字号下 bold 会显得更重，所以中文另降了一档（26→24）与英文对齐。单元名不再因长短改变字号（`Numbers and animals` 仍是 24px 折两行），`fitUnitName` 上限收到 24。预览 `tools/gen_preview_nav.js` 的 CSS 字号同步。
+- **单元名一律显示英文**：首页单元卡的大字原来直接取 `ch.name` 的后半段，三上就变成「交友问候」「颜色世界」这种中文主题词，和课本上的 `Greetings` / `Colours` 对不上。现在新增 `unitNameEn(ch)`：数据里有 `en` 字段就用它（三上七个单元早前已补 Welcome / Greetings / Colours / Numbers and animals / School things / In the classroom / Family），没有就看 `Unit 1 · School things` 的后半段是否英文，仍中文（`Plays · 剧本词汇`）就返回空串、卡片退回单行 `Plays`。卡片仍是「Unit N 小标签 + 英文名大字」，长名继续由 `fitUnitName` 折两行缩字号（`Numbers and animals` → 22px 两行）。页内标题同步换英文：新增 `chapterLabelEn(ch)`，`spellChapterName` / `wordListName` / `matchChapterName` / `linkChapterName` / `dictChapterName` 全部改用它，得到 `Unit 1 · Greetings` 这种写法；「全部单元」这类合集保留中文。全部单词页标题英文名更长，加了按宽度收字号（30 降到 15 为止），不会顶出屏幕。预览 `tools/gen_preview_nav.js` 的单元名换成英文，并给卡片加了和 `fitUnitName` 同口径的折行/缩字号（含 `white-space:nowrap` 防浏览器二次断行）。
+- **拼单词增加「全部单元」入口（整册合并练）**：首页拼单词区最后一张卡固定是「全部单元」（标签 `All`，主标题「全部单元」），点进去和普通单元一样进八卡模式页，只是词表换成整册合并（`chapterId = "all"`，数据里 `BOOK.all` 本来就有，三上 210 条）。八种模式都走同一条 `enterMode()`，`sight`（整体认读）里原本就有 `cid === "all"` 的判定，其余模式按 `SPELL_CHAPTERS.find(id)` 取章，`all` 也在其中，所以不用改玩法代码。放在单元之后意味着「按顺序学完再看整册」，加了这张卡后每册都是 7~8 张（4 行），三上/三下都落在 79px、行距 15、底部贴到 766，页面照样铺满。`tools/check_nav.js` 的卡片数与顺序断言改成「2 + (单元数 + 1) + 1」，等高断言改成「两册都是 4 行、高度基本一致」，`tools/check_book_memory.js` 同步认首张 `all`；新增 `tools/check_all_unit.js`（5 条：末张是 all、点进去 spellChapter=all、八种模式都能进且状态正确、全部单词页词数、返回回首页）。
+- **词典：章节筛选 + 首字母排序 + 单元英文标题跑马灯**：① 搜索框下新增一排章节 chip（`全部章节` 占两格 + 三上…六上各一格，320 屏也放得下、不横滑），点一下只看这册，再点「全部章节」回六册，切换时列表回顶部、返回键也会把筛选复位；② 列表默认（和搜索命中后）都按英文首字母 A→Z 排，同词保留教材顺序，`lexFilter()` 里一次做完「范围过滤 → 关键词过滤 → 排序」；③ 每行右侧的出处改成中英分行——上行年级、下行 **单元英文标题**，宽度放到 `min(122, W*0.34)`，放不下的标题用 `drawMarqueeRight()` 在标签框里循环滚动（26px/s，一头一尾衔接），有标题在滚时 `drawLexicon()` 末尾自己 `markDirty()` 排下一帧，没滚动时页面保持静止；三上七个单元原来只有中文名，`data/words.js` 给它们补了 `en` 字段（Greetings / Colours / Numbers and animals / School things / In the classroom / Family），其余册直接取 `Unit N · 英文名`，`Plays · 剧本词汇` 取 `Plays`。`tools/check_dict_touch.js` 从 7 条扩到 12 条（新增：A→Z 有序、7 个 chip 且首个是「全部章节」且更宽、点三上只剩三上且滚动归零、点全部回全量、单元标题不含中文且 marquee 标记存在），`__debug` 补 `lexChips()` / `lexBook()` / `lexMarquee()`；预览 `tools/gen_preview_dict.js` 改为直接读真词库生成四栏（首页入口 / 全部章节 / 三上 / 搜索 colour）。
+- **首页按钮高度按单元数自适应（不留白）**：原来 `findH` 上限是 80，且反解用的是整屏高 `H` 而不是扣掉安全区的 `CONTENT_BOTTOM`——7 个单元的册按钮只能到 79，6 个单元的册也顶到 80，剩下的高度全变成「单元网格上下居中」的大块空白。现在上限放到 112，反解改吃 `CONTENT_BOTTOM`，行距 `unitGap = 10 + min(8, floor(slack/(行数+2)))`，只有真的还剩才居中：812 屏实测三上 7 单元 4 行 → 79px、行距 15，单元区刚好铺到 663，底部词典卡 687~766，离安全区只差 12px；三下 6 单元 3 行 → 97px、行距 14。字号上限同步放开（`drawPillCard` 30/18、`drawUnitCard` tag 16 / 大字 34）。`tools/check_nav.js` 的等高断言重写成「40~112 之间、三类按钮等高、chip 更矮、单元与词典间距 ≥12、单元少的册按钮更高、`H - 底部 < 50`」，预览 `tools/gen_preview_nav.js` 改成按 812 屏实测几何复刻三栏（旧版 / 三上 / 三下）。
+- **单元练习页返回回首页**：从首页点单元进「选择练习模式」8 卡页后，返回键原来写的是 `state = "chapter"`，落到早已没有入口的旧年级章节页；改成 `state = "nav"`，返回就是首页（其它模式页返回到 8 卡页不变）。
+- **词典页三个硬伤（搜索 / 滑动 / 朗读）**：① 搜索一直不生效，根因是 `lexBindKeyboard()` 里两个键盘回调都写着 `if (state !== "dict") return;`，而这一页的状态名是 `"lexicon"`，于是所有键入都被静默丢掉，改成 `"lexicon"`；② 列表拖不动，根因在 `onTouchMove` 的滚动白名单 `state !== "grade" && "chapter" && "wordList" && "progress"` 里根本没有 `lexicon`，进函数就 `lastTouchY = null; return;`，补上 `lexicon`；③ 每行行尾加一个小喇叭，点一下直接用 `speakWord` 读这个词（不打断列表、不改变滚动位置），行内布局改成「英文/中文 — 出处标签 — 喇叭」，文字区可用宽按喇叭位置反算，长词自动缩字号不压标签。新增 `tools/check_dict_touch.js`（7 条：按住上滑真的滚、回滑不为负、每行都有喇叭且与可视区相交、点喇叭会播放且不动列表、英文/中文输入实时过滤、清空回全量），`__debug` 补 `lexScroll()` / `lexSpeakers()` / `lexDebug()`；预览 `tools/gen_preview_dict.js` → `docs/preview-dict.png` 同步画上喇叭。
+- **单元卡主次调换（Unit N 变小、单元名变大）**：原来是「Unit 1 大字 + 交友问候小字」，和孩子的使用顺序相反——他认的是「交友问候」「颜色世界」这种单元名，`Unit 1` 只是编号。新增 `drawUnitCard()`：`Unit N` / `Welcome` 降成 13px 半透明小标签放上面，单元名当 23px 大字放下面，两行整体在 80px 按钮里居中。英文册的单元名很长（`School events are fun!`），不缩成蚂蚁字，而是**保留大字号按词折两行**——`fitUnitName()` 先试 23px 单行，放不下从 23 往下找到第一个能两行放下的字号（下限 18），两行也放不下才退成单行缩字（下限 15），最后才截断加省略号；实际结果：英文单元名基本都是 23px 两行，只有最长的一条降到 21px。中文单元名一律单行 23px。`__debug` 导出 `fitUnitName` 便于核字宽，预览 `tools/gen_preview_unit.js` → `docs/preview-unit-card.png`（三上中文名 / 三下 / 六上英文名三屏对照），`tools/gen_preview_nav.js`、`tools/gen_preview_dict.js`、`tools/gen_preview_nav_narrow.js` 的单元卡同步改成小标签 + 大字。
+- **记住上次选的册**：首页册次条的选择写进本地存储 `letterdrop_book`（值就是册 id，`g3`/`g3b`/…/`g6`），启动时 `navBookId` 直接从那读回来，点 chip 切册和从年级页进入都在 `saveBook()` 里落盘，所以下次打开还是上次那本、连单元卡都一并是那本的。存储值不存在或已失效（改过册 id）时回落 `currentGradeId`（三上），不崩。新增 `tools/check_book_memory.js` 用一个子进程喂不同存储值验证恢复（`g6` / `g4b` / 脏值 `zzz` 三种），`tools/check_nav.js` 的「点 chip」用例补了一条「切册后 `letterdrop_book` 已写入」。
+- **窄屏册次条横滑**：册次 chip 原来是 6 格均分（375 屏每格 52px，320 屏只剩 43px，点着偏小）。现在改成 `chipMinW = 52` 的**最小宽 + 可横向滑动**：`chipFitW = (cardW - 30) / 6 >= 52` 时照旧均分（375 / 390 / 430 屏完全不受影响，`navChipMaxScroll = 0`）；更窄的屏固定 52px 宽，内容宽 `6 * 52 + 5 * 6 = 342` 超出就产生滚动量（320 屏实测 54），chip 行用 `ctx.save() + clip()` 裁在行矩形里，绘制 x 统一减 `navBookScrollX`。交互从「按下即切册」改成**按下记账、抬手结算**：`navChipDrag = { x0, scroll0, moved, id }` 只记录命中，`onTouchMove` 里 `|dx| > 6 && navChipMaxScroll > 0` 就判定为横滑（改 scrollX、清掉 id），并且只从 chip 行起手才算滑（不会误触下面的单元卡），`handleTouchEnd` 里 `!moved && id` 才真正切册。`__debug` 补了 `chipScroll()`，`tools/check_nav.js` 加一条「375 屏不产生滚动量」，新增 `tools/check_nav_narrow.js`（320×568 独立 mock：有滚动量、横划只滚不切、滚到底能点中六上），预览 `tools/gen_preview_nav_narrow.js` → `docs/preview-nav-narrow.png`。
+- **首页按钮高度翻倍（年级 chip 不动）**：「找字母」两张卡、单元卡、词典按钮统一从 40px 提到 **80px**（`findHMax = 80`），册次 chip 仍 32px。80px 下如果只是拉高不改字会很空，`drawPillCard()` 的字号上限同步放开：标题 `min(24, h*0.42, w*0.19)`、副标 `min(14, h*0.27)`、副标预算 `min(104, w*0.40)`；标题过长时**先让副标让位**（预算压到 `max(34, w*0.24)`，副标截断）再考虑缩标题字号（下限 15px），避免同一排出现「Unit 1 22px / Welcome 13px」的一大一小。屏高不够时（667 屏 + 7 单元 4 行）高度用总高反解自动缩，`clamp(40, 80)`：`fixedH = 两个组标题 + chips + 底部组标题 + 留白`，`cardH = (H - yTop - fixedH - 行间距) / (1 + 单元行数 + 1)`。`tools/check_nav.js` 新增一条断言（三类按钮等高、812 屏上取满 80、年级 chip 必须更矮、单元与词典之间至少留 12px 空隙），预览 `tools/gen_preview_nav.js` / `tools/gen_preview_dict.js` 同步改成 80px 高并补上底部「查词典」组。
+- **新增「查词典」模块（首页贴底一个入口，词条中英互查）**：`drawNav()` 在单元网格之后预留一条固定高度的「查词典」组（组标题 + 右侧「共 957 词」计数，整行一个 `drawPillCard` 按钮，`key: "dict"`），位置用 `CONTENT_BOTTOM - 12 - (labelH + 40)` 反算，所以册次/单元再多也压不到它；单元网格的可用高度同步减掉这一块，仍在剩余空间里上下居中。词典页 `state = "lexicon"`（**不用 `dict`，会和听写页 `dictation` 的 `dict*` 变量撞名**）：`drawLexicon()` 画返回键 + 标题 + 搜索框（放大镜、占位「输入中文或英文查找」、有内容时右侧出现 ✕）+ 计数行 + 平铺列表；列表行高 62、行距 8，左侧英文（长词按可用宽自动缩字号）与中文释义，右侧两行小字「年级 / 单元」，单元名用 `splitUnitTitle()` 拼回「Unit 2 颜色世界」这种可读形式，右侧还画一条细滚动条。数据由 `lexEntries()` 懒构建：遍历 `GRADES → BOOKS[册].chapters → words`，同一单词在不同单元重复出现时各留一条（每行出处都是真实的，孩子能顺着标签找回课本）。搜索 `lexFilter()` 走英文小写包含 + 中文包含的「或」匹配，空串返回全量，命中 0 条时画「没找到……换个词试试」。**输入用系统键盘**：小游戏没有 DOM 输入控件，点击搜索框调用 `adapter.showKeyboard({defaultValue, maxLength: 24, confirmHold: true, confirmType: "search"})`，再靠 `adapter.onKeyboardInput / onKeyboardConfirm` 回写 `lexQuery`（每次都把滚动归零），点空白处或一拖动就 `hideKeyboard()` 收起；`platform/adapter.js` 的 `API_LIST` 同步加了 6 个键盘 API，环境缺 API 时（PC / 自检）整个流程静默降级为只读列表，不抛错。列表拖动复用 `onTouchMove` 的 `state === "lexicon"` 分支，边界用 `draw` 写出的 `lexListTop / lexListBottom`，滚不出内容区。新增自检 `tools/check_dict.js`（10 条：首页只有一个词典入口且点得进、词条数 = 六册词表条数之和且每行都带年级单元、英文/中文搜索口径、空查询与无命中、列表几何与行距、滚动不越界、返回清空搜索词、缺软键盘 API 不崩、状态名不与听写冲突），`tools/check_nav.js` 首页断言改为「听音两卡 + 单元卡 + 1 个词典入口，词典排在单元下方」；预览 `tools/gen_preview_dict.js` → `docs/preview-dict.png`。 字母拼拼 · 微信小游戏（letterdrop-wx）
 
 一款面向幼儿英语启蒙的**原生小游戏**（Canvas 2D，无 DOM / 无 WXML），在微信小游戏平台运行。两种玩法：
 
-- **找字母**（两种玩法）：① **字母掉落**——App 播报一个字母，6 个字母分两排从顶部掉落，落地前点中对应字母（听音辨形，带计分/闯关）；② **字母点点**——从 `home` 进入二级页（`dotConfig`）选单局用时（30 / 60 / 90 / 120 秒），屏幕铺满大小写字母（每次 10~20 种、每种个数随机），进入后自动播报第一个目标字母两遍，点完全部该字母即自动播报下一个；在选定总用时内清空整屏即闯关成功，超时未清空即失败；点错一次扣 1 命。导航页卡片已恢复为可点击（橙色高亮），两种玩法代码完整保留。
+- **找字母**（两种玩法）：① **字母掉落**——App 播报一个字母，6 个字母分两排从顶部掉落，落地前点中对应字母（听音辨形，带计分/闯关）；② **字母点点**——从 `home` 进入二级页（`dotConfig`）选单局用时（30 / 60 / 90 / 120 秒），屏幕上是**固定 5 列 × 6 行 = 30 格**的大小写字母（每次 8~14 种、每种个数随机，不再按屏幕铺满），进入后自动播报第一个目标字母两遍，点完全部该字母即自动播报下一个；在选定总用时内清空整屏即闯关成功，超时未清空即失败；点错一次扣 1 命。导航页卡片已恢复为可点击（橙色高亮），两种玩法代码完整保留。
 - **拼单词（当前主玩法）**：六册教材词库 + 六种练习（听音拼单词 / 中文转单词 / 全部单词查阅 / 单词对对碰 / 字母连连 / 单词听写），含单词级真实发音（英文 + 中文释义两套）。
+- **查词典**：首页底部独立一组，整行一个「词典」按钮，进去是**六册全部词条平铺**（共 957 行，按「册 → 单元 → 教材原序」排，每行左侧英文 + 中文、右侧「三上 / Unit 2 颜色世界」出处标签），顶部**搜索框中英双通道**：英文不分大小写做包含匹配、中文直接包含匹配，两者是「或」的关系（输 colour 能出 colour / colourful，输「蝴蝶」能出 butterfly）。
 
 > 完全离线：所有发音为包内 mp3，运行时不联网、无后端、无插件。
 > 单仓库：游戏逻辑、词库、944 个英文发音 + 944 个中文释义发音 mp3 都只有一份；`dist/` 产物不入库。
@@ -40,7 +58,7 @@
 - **字母点点**：从找字母主页进入二级页（`dotConfig`）选单局用时（30 / 60 / 90 / 120 秒）；屏幕铺满大小写字母（每次随机 10~20 种、每种个数随机），进入后自动播报第一个目标字母两遍，点完全部该字母即自动播报下一个；在选定**总用时**内清空整屏即闯关成功，超时未清空即失败；点错一次扣 1 命（3 命耗尽即失败）；限时内找全一个字母 +5 奖励；匹配不区分大小写（沿用掉落规则），单元格大小写随机显示；最高分独立存 `letterdot_best`；游戏中退出有二次确认；顶部**剩余时间已移到居中显示以避开右上角微信胶囊**。
 
 **拼单词**：路径为 `导航 → 年级/册次 → 章节（各单元 + 全部章节）→ 练习模式`。年级页为可上下滑动的卡片列表，按下记录命中、抬手且未判定为滑动才进入，避免滑动误触。
-- **听音拼单词 / 中文转单词**：从「单词拼写」二级配置页进入，先在同一页选练习方式（听音拼单词 / 中文转单词）与干扰强度（无干扰 / 一倍字母干扰 / 两倍字母干扰），点「开始」进入；听音模式自动播真实发音、底部小喇叭可重听，中文模式不发音、显示中文释义。候选字母数 = (1+level)×词长（全小写，**总数封顶 30** 防止超长词干扰项溢出屏幕），点击追加、再点取消，完全一致即拼对并弹框展示单词 + 释义；**输入占满仍不对时首个错位字母标红并念出正确字母提示**，避免盲试。作答按结果记入错词本与统计。候选区按实际行数分配高度，矮屏字母不再被压成小点。
+- **听音拼单词 / 中文转单词**：从「单词拼写」二级配置页进入，先在同一页选干扰强度（无干扰 / 一倍字母干扰 / 两倍字母干扰），点「开始」进入；进题自动播真实发音、底部小喇叭可重听。**练习方式已合并成一条线**（原来「听音拼单词 / 中文转单词」二选一已删）：释义默认藏着，卡住了点底部「看中文」才在进度行下方淡入中文，再点「收起中文」收起，换词自动隐藏；「读字母」（蓝色 `ABC`）**只在拼错一次后出现**，点了把答案逐字母念出并同步点亮输入区字母。候选字母数 = (1+level)×词长（全小写，**总数封顶 30** 防止超长词干扰项溢出屏幕），点击追加、再点取消，完全一致即拼对并弹框展示单词 + 释义；**输入占满仍不对时首个错位字母标红并念出正确字母提示**，避免盲试。作答按结果记入错词本与统计。候选区按实际行数分配高度，矮屏字母不再被压成小点。
 - **全部单词查阅**：去重后按章节列出中英文，可上下拖动，每行小喇叭点播发音。
 - **单词对对碰**：自适应流式网格，随机取最多 14 词，**点击英文卡播放该词的发音**（中文卡保持安静，避免提前念出英文、削弱配对练习；连续点不同英文卡会自动停掉上一条，不叠音），英文卡 + 中文卡配对消除，成功有翻转变绿动画。分包未就绪时静默回退逐字母拼读并后台补下载。
 - **字母连连**：与对对碰同级的第 5 张模式卡。从当前章节抽词（仅纯字母、长度 2~8），**每局词数按单词长度动态决定**：短词多放、长词少放，以目标词字母累计占格达到网格容量的 `LINK_FILL_RATIO`（默认 0.62）为收手条件，并限制在 `LINK_WORD_MIN=4` ~ `LINK_WORD_MAX=8` 之间——实测短词章节约 8 个、混合约 6~7 个、长词章节约 4~5 个。把每个词的字母按「横 / 竖 / 一次转弯的 L 形」路径摆进 **6 列 × 8 行 = 48 格**的字母网格（比早期 6×6 多 2 行候选项），剩余格子填干扰字母（七成取自目标词字母池）。行列数由 `LINK_GRID_COLS` / `LINK_GRID_ROWS` 控制，改成 9 行即 +3 行，格子自动缩小、不会挤出版面。玩家按住拖动，经过上下左右相邻的格子把字母连成单词，松手结算；正向、反向都算连对，往回划可撤销上一格，路径不自交。连对即**播放该词真实发音并弹出与拼写练习同款弹框**（单词 + 中文释义 + 「听发音」/「继续」），全部找齐显示完成态。
@@ -52,9 +70,58 @@
   - **四种发音模式**（只决定发音内容与顺序，屏幕始终显示中文释义作题目）：`中文→英` = 先读中文释义再读英文单词；`只英文` = 只念英文（看中文想拼写，最贴近课堂听写）；`英→中文` = 先念英文再读释义（先听后对答案）；`只中文` = 只念中文释义、不读英文（屏幕已给出中文，仅作听音巩固）。模式按钮 4 等分，字号按屏宽收敛避免窄机型溢出。片段间隔 `DICT_GAP_MS=650`，由 `utils/audio.js` 的 `speakSequence()` 串行播放，切词/切模式会打断旧序列、不叠音。
   - **时间间隔**可选 **5 / 10 / 15 / 30 秒**（`DICT_INTERVALS`），到点自动切下一个词并**循环**；页面有**上一个 / 暂停·继续 / 下一个**按钮，手动切换后立即重新计时。暂停 = 停掉在途发音 + 停止自动计时、进度条清空；暂停期间手动点上一个/下一个仍会念当前词（主动点读），点「继续」则重播当前词并恢复自动翻页。
   - **作答与判分**：点主卡片打开**作答弹层**——纯字母、长度 2~10 的词显示打乱的字母块，点字母拼出所听单词（重听按钮可再听），拼对显示绿色答案并播发音、记入正确；输入占满仍不对时标红首位错位并念正确字母提示；「看答案」记一次错词并揭晓。短语/超长词降级为「记住了 / 没记住」自评，同样记入统计。作答弹层打开时暂停自动翻词，答完（或看答案）点「下一个」继续。所有作答结果进入错词本。中文发音未就绪（分包未下载或清单缺条）时自动只播英文，不影响练习。序列纯逻辑在 `utils/dictation.js`，`node tools/check_dictation.js` 自检发音顺序、循环边界、间隔档位与两套清单一一对齐。
-- **错词本 · 学习统计**：模式选择页第 6 张卡。展示累计练习次数、答对次数、正确率与待复习错词数；错词按「年级 + 英文」去重、按错误次数排序，可上下滑动查看。**复习错词**把错词当作拼写题重练（拼对后自动从错词本移除一次权重）；**清除记录**需二次点击确认，防误触。数据存本地 `letter_progress_v1`，纯逻辑在 `utils/progress.js`，可 Node 自检。
+- **错词本 · 学习统计**：模式选择页「错词本」卡（原「错词本 · 学习统计」，卡片改窄后精简为「错词本」，统计信息仍在页内）。展示累计练习次数、答对次数、正确率与待复习错词数；错词按「年级 + 英文」去重、按错误次数排序，可上下滑动查看。**复习错词**把错词当作拼写题重练（拼对后自动从错词本移除一次权重）；**清除记录**需二次点击确认，防误触。数据存本地 `letter_progress_v1`，纯逻辑在 `utils/progress.js`，可 Node 自检。
 
 含空格的短语（如 `on top of the world`）、连字符词（如 `forty-five`）和撇号词（如 `two o'clock`）有真实发音、可在查阅页播放，但不进入逐字母拼写练习。拼写页用 `assets/fonts/andika.ttf`（SIL 开源印刷体）绘制英语四线三格。
+
+## 「读字母」（逐字母拼读）的定位
+
+它念的是**字母名**（A=/eɪ/、W=/ˈdʌbəljuː/），不是音素 /æ/。所以它是「拼写核对」动作——课堂上报字母、家长对听写就是这么报的——**不代表这个单词怎么读**，别当发音教具用。真正的自然拼读（/æ/ /p/ /l/）需要单独的 26 个音素录音 + 词条音素切分，属于另一个项目。
+
+当前三处行为（都围绕「让字音对得上字形」）：
+
+- **全部单词查阅**：蓝色 `ABC` 方块（与橙色发音喇叭刻意区分色系），点击后念到第几个字母就把那个字母上色并加底块，跟着声音走。
+- **听音拼单词**：只在**拼错一次之后**才出现——它逐字母报出的就是答案，默认摆着等于把答案放在手边；拼错后再给是"提示"，不是"作弊"。点击后输入区对应字母逐个变蓝加下划线。
+- **真实发音取不到时**（分包未就绪 / 清单缺条 / 播放失败）：仍回退逐字母念，但会弹一句「这个词暂时没有录音，先按字母拼读」，不再静默让家长误以为单词就读这样。
+
+语音素材侧：26 个字母音原本每个开头有 0.19~0.20s 静音（`P`/`T` 这类还会被误判，只裁结尾会直接切废），现已用 `tools/shorten_letter_audio.py` 只裁开头，平均 0.71s → 0.50s；配合 `LETTER_SPELL_GAP_MS = 120`，`a-p-p-l-e` 从约 5 秒缩到约 3 秒，节奏接近课堂。原始素材备份在 `D:\his\letterdrop-wx_letter_audio_backup`，需回滚直接覆盖回去。
+
+## 音图切分 · 例外标记 · 认读闪卡
+
+`tools/grapheme/` 把 923 个词条按**音图**（grapheme，如 `ir` `sh` `oo` `igh`）切开，回答"哪些词能拼、哪些只能整词认"。跑一次即可得到全量结论：
+
+```
+node tools/grapheme/split.js      # → tools/grapheme/split-table.json（逐词切块 + 规则标签）
+node tools/grapheme/report.js     # → docs/grapheme-report.md（覆盖率、音图卡顺序、例外清单）
+node tools/grapheme/gen_table.js  # → data/grapheme_split.js（531 条 / 13.4KB）+ data/whole_words.js（97 条整体认读）
+node tools/audio/gen_phoneme_list.js  # → data/phoneme_list.js、data/phoneme_audio.js、docs/phoneme-record-list.md
+python tools/audio/gen_phoneme_audio.py  # 合成 56 条音图音 → assets/audio/phonemes/（需 piper-tts）
+node tools/gen_preview_phoneme.js     # → docs/preview-phoneme.html（56 条音图音试听页）
+node tools/gen_preview_flash.js   # → docs/preview-flash.html（闪卡页离线预览）
+node tools/grapheme/check_split.js   # 自检：块拼接=原词、无空块、例外都有理由
+node tools/grapheme/check_glyphs.js  # 自检：数据与表一致、拆分保真、大小写保留、降级安全
+node tools/grapheme/check_gpc.js     # 自检：用 CMUdict 逐词对齐音素，查切错的块（→ docs/gpc-check.md）
+```
+
+结论要点：单字 883 条里 **742 条（84%）可按音图拼读**；另有 **38 条能切但只有一处不守规则**（`school` = `s·ch·oo·l`，`ch` 读 /k/），可拆到 **778 条（88%）**；剩下 **97 条（11%）规则彻底失效、只能整体认读**（`one` `two` `friend` `the` 与 `o` 读 /ʌ/ 各家族）。切块只把平均 5.28 字母压到 4.32 块（省 18%），**音图的价值在于规则可迁移，不在块数变少**：只靠 26 个单字母音能完整拼 298 条，教完 47 张多字母音图卡后到 707 条。若要真播 `b-ir-d`，需要新录 **73 条短音**（26 单字母 + 47 音图），这是唯一尚未完成的素材门槛。
+
+**已接入「视觉切分」+「认读闪卡」两层**（都不判分）：查词页每一行、拼写页输入区、闪卡页都按读音块排版——块之间留一点空隙 + 一个很淡的点（`b · ir · d`），让长词的结构看得出来。发音仍是整词，`ABC` 仍是逐字母名，判定逻辑一行没动。数据查不到的词按字母逐个画，等价于改动前的样子；块拼起来若与原词不一致会整体退回逐字母（`utils/grapheme.js` 里守这一条）。
+分隔点只在**边界两侧至少有一边是多字母音图**时才打：`bird → b·ir·d`、`teacher → t·ea·ch·er` 全打；`grandmother → grandmo·th·er` 只标 `th` 两侧，不会变成 `g·r·a·n·d·m·o·th·er` 八个点全是噪音。间距 `0.22em`（查词页）/ `0.30em`（拼写页），点落在接近基线的位置，像音节点而不是上标。看效果不用进游戏：`node tools/grapheme/gen_preview.js` 生成 `docs/preview-grapheme.html`，截图见 `docs/preview-grapheme.png`。
+
+**「能不能切」和「读音守不守规则」是两件事**：早期 `split.js` 把它们压成一个 `mode`，于是「块音不守规则」被当成「切不动」，97 条视觉词全被降级成整词。现在拆开：每条都带 `splits`（结构切分，只看拼写边界，883 条单字全有），`mode` 只管教学归类（拼读 / 例外 / 整词记）。但**数据层分开不等于界面要把它画出来**：界面上只保留一处块隔离——整体认读模式的拼写输入栏（按认读体 `mo | th | er` 隔开）；查词页、闪卡页、所有结果弹框、普通拼写输入栏一律等距排开（`flatUnits()` 清掉块边界，仅保留例外块的琥珀色提示）。`data/grapheme_split.js` 因此只收可拼读词（531 条），`glyphUnits()` 在这些场景里只当字符源用。前期对整词走复合词逻辑会切出 `shelf` `body` `one` 这种词零件，也已用「音图块白名单」过滤。预览：`node tools/gen_preview_isolation.js` → `docs/preview-isolation.png`。
+
+
+**用 CMUdict 反过来验切分**：`tools/grapheme/check_gpc.js` 不参与切，只做体检。原理是「切分 = 一块一个音核」——把每个词的块序列和 CMUdict 的音素序列做最优对齐（DP，每块允许吃 0–3 个音素），然后查三类病：含元音字母的块对到 0 个音素（漏音）、一个块吃到两个元音音素（该拆没拆）、纯辅音块吃到元音音素（元音划错边）。哑 e（`write` 的 `e`、`nice` 的 `ce`、`clothes` 的 `es`）、`qu` 里的不发音 `u`、词首 y 读 /j/、词尾 y 读元音，这四条特例单独放行。跑完 769 条被词典覆盖的词**全部通过**，只有 4 条被它抓出真错并已修（`idea` `i·d·ea`→`i·de·a`、`diet` `d·ie·t`→`d·i·et`、`koala` `k·oa·l·a`→`k·o·a·la`、认读体 `everybody` 补成 `ev·ery·bo·dy`）；`buy`/`guy` 则是 `uy` 合读 /aɪ/、拆开必丢音，改判整体认读。修正不写进规则里，而是放 `tools/grapheme/overrides.json`——`split.js` 生成完套一层，好处是重跑不会把手改冲掉，且每条都带理由。CMUdict 是美音（`ir` 读 /ɝ/ 不是 /ɜː/），这里只用它判断「是不是同一个音位」，不当音标来源。
+
+**例外块单独标色**：数据里块前的 `^` 表示「这一块不守基本规则」，渲染时换成琥珀色（`#c2410c`）。`school → s·ch·oo·l`（ch 读 /k/）、`nice → n·i·ce`（ce 读 /s/）、`people → p·eo·p·l·e`。只有多字母例外才降级成这种「可切分+例外」；单字母例外（`o` 读 /ʌ/ 的 `mother`、`t` 不发音的 `listen`）仍走整体认读——把一个字母标成例外等于在教一条伪规则。
+
+**认读闪卡**（模式选择页第 7 张卡）：服务「拼不出来只能整词记」的词，共 133 条 = 95 条整体认读 + 38 条带例外块的词。一轮最多 12 张，看词自评「认得了 / 还不熟」，记录写在独立 key `letter_flash_v1`，不熟的下一轮先出。这个词池只做认读，不进拼写判分。
+
+**分块读（已可用）**：闪卡页的「分块读」按钮会把词按块逐块出声再播整词（`b → ir → d → bird`）。单字母和双写（`ll/ss/tt`）直接复用已有 26 条字母音，多字母音图共 56 条，已用开源 TTS 全部补齐 → **531 个可切分词 100% 能连读**。缺音的块仍然不播半个词（只播 `b`、`d` 会误导），改为播整词并提示缺哪几条，可平滑替换素材。**例外块（数据里带 `^` 的那些）在分块读里一律不出声**：它的读音是这个词自己的，按通用音念就是教错（`school` 的 `ch` 读 /k/，念成 /tʃ/ 比不念更糟）；这类词仍会念完整词。
+
+音图音怎么来的：`python tools/audio/gen_phoneme_audio.py`——**按 IPA 合成而不是念字母串**，所以 `ir` 得到的是 /ɜːr/ 而不是 “I R”。引擎为 Piper（MIT）+ `en_US-amy-medium`（CC-BY-4.0，**发布需署名**），流程是 合成 → 裁首尾静音 → 峰值归一到 -1.5dBFS → 22050→44100 → mp3 64kbps，56 条共 192KB。取值按**美音**对齐全库词音（`er` 用 ɚ、`air` 用 ɛɹ、`ue` 用 uː），多音图的例外读法在脚本注释里逐条写明。
+
+试听：`node tools/gen_preview_phoneme.js` → `docs/preview-phoneme.html`（56 条一页，点 ▶ 就听）。换真人录音只需把同名 mp3 覆盖到 `assets/audio/phonemes/` 再跑一次 `node tools/audio/gen_phoneme_list.js`，代码零改动。
 
 ## 构建（发布前可选）
 
@@ -109,6 +176,14 @@ letterdrop-wx/
 ├── utils/audio.js          ★ 字母/中英文发音、发音序列（听写）、分包加载、iOS 解锁、失败回退
 ├── utils/link.js           字母连连纯算法：网格路径生成与合法性校验（无平台 API）
 ├── utils/dictation.js      单词听写纯算法：四种发音模式、循环翻词下标（无平台 API）
+├── utils/grapheme.js       音图切分纯逻辑：把词拆成读音块供绘制（b·ir·d），块拼接必须保真
+├── utils/flash.js          认读闪卡记录：认得/不熟计数与排序（独立 storage 键，无平台 UI）
+├── data/grapheme_split.js  自动生成：531 条「切分与逐字母不同」的紧凑表，带 ^ 的块=例外块
+├── data/whole_words.js     自动生成：95 条整体认读词（闪卡页词池）
+├── data/sight_units.js     认读体切分表：95 词 → 1–3 个认读体（带 IPA）
+├── utils/sight.js          认读体：unitsOf / unitStartSet / plan / index
+├── data/phoneme_list.js    自动生成：拼读需要的 56 条多字母音图（录音清单）
+├── data/phoneme_audio.js   自动生成：已就位的音图音（扫 assets/audio/phonemes/，现 56 条）
 ├── subpackages/            ★ 六个分包，各含 game.js 占位 + audio/words/*.mp3 + audio/cn/*.mp3
 │   ├── g3/ g3b/ g4/ g4b/ g5/ g6/
 ├── tools/
@@ -117,7 +192,40 @@ letterdrop-wx/
 │   ├── dump_cn_audio_words.js  供 Python 读取中文释义 TTS 文本（含朗读清洗）
 │   ├── gen_cn_audio.py      批量生成中文释义 mp3 + 重建清单（48kbps + 裁静音）
 │   ├── check_link.js        字母连连路径算法自检（Node 下运行，不进代码包）
-│   └── check_dictation.js   单词听写顺序/循环/清单对齐自检（不进代码包）
+│   ├── check_dictation.js   单词听写顺序/循环/清单对齐自检（不进代码包）
+│   ├── check_audio_ctx.js   音频实例 LRU 上限 / stopAllAudio / 念两遍被打断自检（不进代码包）
+│   ├── check_smoke.js       最小 Canvas 桩加载 game.js，验证前后台回调与触摸前补画（不进代码包）
+│   ├── check_flash.js       认读闪卡记录与词池自检（排序、计数、133 条口径）
+│   ├── check_flash_draw.js  闪卡页渲染自检：进页、画帧、答完一轮
+│   ├── check_phoneme.js     分块读自检：音图音清单与磁盘一致、覆盖率
+│   ├── gen_preview_flash.js 生成 docs/preview-flash.html（闪卡页离线预览）
+│   ├── gen_preview_spell_dialog.js  生成 docs/preview-spell-dialog.html（答对弹框样式预览）
+│   ├── gen_preview_link.js  生成 docs/preview-link.html（字母连连 6 列 × 8 行网格预览，用真实常量铺一局）
+│   ├── gen_preview_dot.js  生成 docs/preview-dot.html（字母点点 5 列 × 6 行网格预览）
+│   ├── check_dot.js  字母点点自检：30 格、8~14 种、格子不重叠、目标必在屏上
+│   ├── check_spell_dialog.js  答对弹框自检：单格、只放正确词、不分认读体
+│   ├── check_sight.js       认读体表自检（95 词、拼回原词、块边界）
+│   ├── check_sight_spell.js 认读拼写自检（610 条词池、块候选、按序点完必对）
+│   ├── check_sight_unit.js  认读按单元取词 + 干扰块自检（610 条词池、置灰、倍数、不重复）
+│   ├── check_spell_cn.js    拼写页「看中文」按钮自检（默认收起、点开显示释义、换词重置）
+│   ├── gen_preview_sight_page.js 生成 docs/preview-sight-page.html（入口 + 块候选预览）
+│   ├── gen_preview_sight.js 生成 docs/preview-sight.html（认读体切分预览）
+│   ├── gen_preview_sight_unit.js 生成 docs/preview-sight-unit.html（选单元页 + 干扰块配置 + 带干扰的块候选）
+│   ├── gen_preview_spell_cn.js   生成 docs/preview-spell-cn.html（配置页 / 拼写页 / 点开中文三屏）
+│   ├── audio/               音图音
+│   │   ├── gen_phoneme_list.js   汇总 56 条多字母音图 → data/phoneme_list.js + 清单
+│   │   └── gen_phoneme_audio.py  开源 TTS（Piper）按 IPA 合成 56 条音图音
+│   ├── gen_preview_phoneme.js   生成 docs/preview-phoneme.html（音图音试听页）
+│   ├── shorten_letter_audio.py  裁掉 A~Z 字母音开头静音（一次性素材处理，支持 --apply）
+│   └── grapheme/            音图切分
+│       ├── split.js         按读音块切全部词条 → split-table.json（可拼 / 整体认读自动分流）
+│       ├── report.js        读表生成 docs/grapheme-report.md（覆盖率、音图卡顺序、例外清单）
+│       ├── gen_table.js     生成 data/grapheme_split.js 与 data/whole_words.js
+│       ├── check_split.js   切分表自检：块拼接=原词、无空块、例外都有理由
+│       ├── check_gpc.js     用 CMUdict 对齐音素体检切分（→ docs/gpc-check.md）
+│       ├── overrides.json   体检确认的切错条目（split.js 生成后套用，重跑不丢）
+│       ├── cmudict.0.7a     CMUdict 0.7a 词典（3.7MB，仅校验用，不参与切词）
+│       └── check_glyphs.js  渲染逻辑自检：数据一致、保真、大小写、降级安全
 └── dist/                   可选的构建产物（wx/），日常无需，已加入 .gitignore
 ```
 
@@ -136,6 +244,25 @@ letterdrop-wx/
 | 总包 | 17.01 MiB | 30 M（部分情形按 20 M 计） |
 
 > 中文释义发音是「单词听写」中文→英 / 英→中文 / 只中文三种模式所需，共 3.80 MiB；若日后要压包，可只保留高频词条的中文音频并重建清单，听写会自动对缺条跳过中文（中文→英模式仍会补播英文，只中文模式则该词无发音、屏幕仍有中文题目）。
+
+**前后台与音频实例**：`onHide` 时统一调 `utils/audio.js` 的 `stopAllAudio()`（停字母两遍播报、逐字母拼读链、听写发音序列，并销毁单词实例），同时清掉「开下一组」的定时器；后台期间主循环只空转，不推进物理与倒计时。`onShow` 重置时钟、补齐被打断的那一组（避免永久空白屏）、听写在回到前台后重新计满一轮并重播当前词。单词发音实例改为 LRU 缓存（`WORD_CTX_CAP = 10`），翻完整册词表也不会堆出上百个 `InnerAudioContext`。两块行为分别由 `tools/check_audio_ctx.js` 与 `tools/check_smoke.js` 自检。
+
+**帧间时钟**：所有时长/帧间隔统一走 `game.js` 顶部的 `nowMs()`（优先 `performance.now()`，无则回退 `Date.now`），避免用户改系统时间或系统校时导致掉落速度与倒计时跳变。
+
+## 渲染与性能
+
+Canvas 2D 是「每帧全量重画」，之前任何页面都跑满 60fps，静态页（导航 / 年级 / 章节 / 查词 / 统计）也在白白重绘，是低端安卓发热与掉电的主因。现在按 `ANIM_FULL` / `ANIM_HALF` 两档调度：
+
+| 状态 | 帧率 | 说明 |
+|---|---|---|
+| `playing` / `match` / `link` | 跟满（60fps） | 字母掉落、翻牌、拖动连线，必须逐帧 |
+| `dotMode` / `dictation` | 30fps | 只有倒计时与进度条在变，肉眼无差别 |
+| 其余静态页 | 按需（0 帧） | 只在「状态切换 / 触摸 / 数据更新」时画一帧 |
+
+- **物理与绘制解耦**：`update(dt)` 每帧照常推进，只对 `draw()` 做门控，跳过绘制不会让字母停住、倒计时也不会变慢。
+- **脏标记**：`markDirty()` 由触摸三件套、分包下载进度、`onShow` 触发；`draw()` 末尾记录 `layoutState`，`state` 一变即强制重绘，所以新页第一帧永远不会漏画。
+- **测宽缓存**：`measureTextCached(text)` 以「当前字体串 + 文本」为键缓存宽度，查词页逐行 + 字号收缩循环不再每帧重新测量；拿不到 `ctx.font` 的环境自动退回原生测量，宁可慢也不缓存错宽度。
+- 两者的行为由 `tools/check_smoke.js` 断言（「静态页空闲不重绘」「同页重绘不再测宽」）。
 
 ## 生成 / 更新发音
 
@@ -216,5 +343,43 @@ python tools/gen_cn_audio.py --manifest-only    # 只按现有 mp3 重建 data/c
 - **P2 玩法深度**：① 新增**错词本 + 学习统计**（`utils/progress.js`，本地 `letter_progress_v1`），拼写/对对碰/连连/听写作答按结果记录，模式选择页第 6 张卡进入，支持错词复习与二次确认清除；② **单词听写加作答弹层**：可作答词点字母块拼写、判分与纠错，短语降级为「记住了/没记住」自评；③ 字母连连目标行加小喇叭（连线前听音），连错曾念出所连字母序列（该自动拼读反馈后续已移除）；④ 拼写输入占满错位标红 + 念正确字母，对对碰错配依次念出两张卡的英文词。
 - **P0 真 bug 修复**：① **章节页滑动误触跳页**——章节卡片改为「按下记录 → 抬手未滑动才进入」（对齐年级页），并在 touchStart 初始化 `lastTouchY` 保证首帧 move 即能判定滑动；② **字母点点连锁扣命**——点错格锁定 1 秒（`wrongLockUntil`）并短暂标红，连点同一格不再瞬间掉光 3 命；③ **退出取消后死锁**——掉落玩法在组间等待窗口退出再取消时，回调若被吞则取消时主动清旧定时器并补开一组，避免屏幕永久无字母。
 - **dist 音频同步**：将上次中文 TTS 清洗重生成的 19 个 mp3 全量覆盖到 `dist/wx`，六册中文音频与根目录零差异，从 dist 上传不再播旧音。
-- **「读字母」喇叭（逐字母拼读）**：原先逐字母拼读（`announceWord`）只在整词发音加载失败时兜底触发，玩家无法主动把单词拆成单字母听。新增与听发音同款的橙色圆喇叭、里面是白色 `abc`，点击即按 a-p-p-l-e 逐个念出当前单词，帮助建立「单词→字母」拼读对应。放置位置：**听音拼单词**页底部与「听发音」并排、**全部单词查阅**每行与发音喇叭并排（英文/中文右侧留白避免压字）；**中文转单词**页与**听写作答弹层**不放（听写弹层已于后续移除该入口）。复用既有互斥机制（点读字母会停掉在途整词发音/序列、掐掉旧拼读链），不叠音。
+- **「读字母」喇叭（逐字母拼读）**：原先逐字母拼读（`announceWord`）只在整词发音加载失败时兜底触发，玩家无法主动把单词拆成单字母听。新增与听发音同款的橙色圆喇叭、里面是白色 `abc`，点击即按 a-p-p-l-e 逐个念出当前单词，帮助建立「单词→字母」拼读对应。放置位置：**听音拼单词**页底部与「听发音」并排、**全部单词查阅**每行与发音喇叭并排（英文/中文右侧留白避免压字）；**中文转单词**页与**听写作答弹层**不放（听写弹层已于后续移除该入口）。复用既有互斥机制（点读字母会停掉在途整词发音/序列、掐掉旧拼读链），不叠音。**此形态已被下一次改造取代**：按钮改为蓝色 `ABC` 方块、拼写页入口改为拼错后才出现、并加入逐字母高亮与兜底提示，详见本节末尾提交记录。
 - **移除找字母玩法的重听小喇叭**：应用户要求，去掉字母掉落（`dropReplayBtn`）与字母点点（`dotReplayBtn`）HUD 上的重听小喇叭——删除变量声明、绘制与点击处理。两组字母滑入屏幕后仍会自动播报目标读音两遍，只是不再提供手动重听按钮。
+- **P0 稳定性修复（生命周期 / 音频实例 / 命中区）**：① **补上 `onHide` / `onShow`**（`adapter.API_LIST` 新增两项）——后台立即 `stopAllAudio()` 静音、清「开下一组」定时器，主循环空转不推进物理与倒计时；回前台重置时钟、补齐被打断的那一组、听写重计一轮并重播当前词，`speakWord` 的 350ms 延时回调也加了 `!appHidden` 守卫；② **单词音频实例改 LRU**（`WORD_CTX_CAP = 10`，正在播放的实例不淘汰），避免查完整册后堆出上百个 `InnerAudioContext` 导致后面点喇叭不出声；`announceLetter` 的「念第二遍」加代号守卫，切后台或换词后不再补念；③ **命中区补画守卫**——各页按钮矩形仍由 `draw` 写入，但 `draw()` 末尾记录 `layoutState`，触摸前若与 `state` 不一致就先补画一帧，杜绝点到上一页残留按钮（为后续按需渲染铺路）；④ 帧间计时统一改走 `nowMs()`（优先 `performance.now`），不受用户改系统时间影响。新增 `tools/check_audio_ctx.js` 与 `tools/check_smoke.js` 两个自检脚本。
+- **P1 按需渲染 + 测宽缓存**：静态页不再每帧重绘，`update(dt)` 与 `draw()` 解耦（物理/计时照常推进，只门控绘制）。`ANIM_FULL = {playing, match, link}` 跑满帧，`ANIM_HALF = {dotMode, dictation}` 走 30fps，其余状态只在 `markDirty()`（触摸三件套 / 分包进度 / `onShow`）或 `state !== layoutState` 时画一帧。新增 `measureTextCached()`，按「字体串 + 文本」缓存宽度，查词页逐行测宽与字号收缩循环不再每帧重算；拿不到 `ctx.font` 时自动退回原生测量。`tools/check_smoke.js` 增加「静态页空闲不重绘」「同页重绘不再测宽」两条断言。
+- **「读字母」改造：看得见 + 不作弊 + 会解释**：① `announceWord` 新增 `onStep(i, ch)` 回调，念到第几个字母就点亮哪个——查词页把该字母上色加底块，拼写页把输入区对应字母变蓝加下划线（连字符不占位，用「第几个字母」对齐而非字符下标）；② 按钮从橙色圆 `abc` 改成蓝色圆角方块 `ABC`，与发音喇叭明确区分；③ 拼写页的入口改为**拼错一次后才出现**（它逐字母报的就是答案，默认摆着等于送答案）；④ `setFallbackNotifier()` 把「真实发音缺失、已回退逐字母拼读」这件事告诉界面，用 2 秒自动消失的 toast 提示，不再静默；⑤ 字母间隔 80ms → 120ms。新增 `tools/shorten_letter_audio.py`：只裁字母音开头 0.19~0.20s 静音（只裁结尾会把 `P`/`T` 切到 0.11s 直接报废，已验证并写了时长兜底校验），平均 0.71s → 0.50s，26 个文件合计省约 72KB。
+- **音图切分分析（离线工具，未接入游戏）**：新增 `tools/grapheme/`，把 883 个单字按音图切开并自动分流——742 条可拼（84%）、133 条只能整体认读（15%）；复合词按词头词尾拆（`basket·ball`），双写辅音合一块（`h·u·rr·y`），`er/ar/or/ir/ur` 在 r 后接元音或再跟 r 时不合并（`e·ra·ser`、`c·a·rr·o·t`），最多剥两层词尾（`care·ful·ly`）。实测：平均 5.28 字母 → 4.32 块仅省 18%，但只靠 26 个单字母音能拼 298 条，教完 47 张多字母音图卡到 707 条——音图的价值是可迁移，不是块数变少。产物 `tools/grapheme/split-table.json` 与 `docs/grapheme-report.md`（含 133 条例外分组、学卡顺序、若要播 `b-ir-d` 还差 73 条音）。新增 `tools/grapheme/check_split.js` 自检块拼接=原词。
+- **音图视觉切分接入（方案 A）**：查词页每一行、拼写页输入区改为按读音块排版——块间留白 + 一个很淡的点（`b · ir · d`），长词结构一眼可见。纯逻辑抽到 `utils/grapheme.js`（`glyphUnits` / `chunkStartSet` / `chunkedWidth`），数据是 `tools/grapheme/gen_table.js` 自动生成的 `data/grapheme_split.js`（只存 493 条「切分与逐字母不同」的词，12.4KB）；块拼起来与原词不一致就整体退回逐字母，`Monday` 这类保留原大小写。发音、`ABC` 逐字母、拼写判分一行未动。两处都加了宽度兜底：查词页在极窄屏超长词时把块间距归零，拼写页按可用宽度等比压缩间距，`grandmother` 这种 11 字母词不会顶出四线格。新增 `tools/grapheme/check_glyphs.js`（16 项：数据与表一致、拆分保真、块首对齐、降级安全、大小写保留）。分隔点按「有一边是多字母音图才打」收窄（`grandmother` 只标 `th`），点从字符中线移到接近基线，间距 0.16em → 0.22em；预览页 `tools/grapheme/gen_preview.js` 出 `docs/preview-grapheme.png`。
+- **可切分 + 一处例外（38 条）**：`split.js` 新增 `grapheme-exc` 模式——整体认读词里「只有一个块不守规则」的降级为可切分（`school = s·ch·oo·l`、`nice = n·i·ce`、`people = p·eo·p·l·e`），例外块在数据里用 `^` 前缀、渲染时换琥珀色。只认多字母例外；单字母例外（`o` 读 /ʌ/、`t` 不发音）与「吞掉有意义块」的情况（orange 的 nge）自动放弃，仍走整体认读。整体认读 133 → 95 条，可拆词 742 → 780（88%）。
+- **认读闪卡（新页面）**：模式选择页第 7 张卡进入，词池 133 条（95 整体 + 38 带例外），一轮 12 张，自评「认得了/还不熟」，记录存 `letter_flash_v1`，不熟的下一轮先出。新增 `utils/flash.js`、`data/whole_words.js`（自动生成）、`tools/check_flash.js`、`tools/check_flash_draw.js`（含最小 Canvas 桩跑通进页/画帧/答完一轮）。
+- **认读体模块（95 词切成认读体）**：`data/sight_units.js` 把 95 条整体认读词逐词切成 1–3 个「认读体」，每块带它在这个词里的读音（`two → t·wo`、`what → wh·at`、`mother → mo·ther`、`chocolate → cho·co·late`）。`utils/sight.js` 提供 `has / unitsOf / unitStartSet / plan / index`，与 `utils/phoneme.js` 平级；去重后 145 条认读体。`tools/check_sight.js` 七项断言：95 词全覆盖、拼回原词严格相等、每词 1–3 块、块边界下标正确。
+- **新入口「拼写 · 整体认读」**：模式选择页第 2 张卡（紧跟「单词拼写」，顺序：拼写 → 整读拼写 → 听写 → 全部单词 → 对对碰 → 连连 → 错词本 → 闪卡），词池是**「块拼得出来的词」610 条**（95 条规则失效词 + 528 条音图可切词，中文从 `BOOKS` 全库配对，610/610 都有释义），**点进去直接用刚才选的那个单元**（玩家本来就是从单元页进来的，不再让他重选一遍；只有当前单元一个能分块的词都没有、或还没选过单元时才回单元页，`sightSkipChapter` 负责让配置页的返回键回到对应上一层）（见下面「认读池从 95 条扩到 610 条」一条）。。候选区不再是散字母网格，而是**认读体块**——一个认读体 = 一个圆角长条（宽窄随字母数量，`mo` 窄 `ther` 宽），块内字母连写（字距 2px），块与块之间留 22px；点中整块换琥珀底 + 深棕描边，并把整块字母按序填进四线格。**认读体只在候选区出现，其它页面（含答完弹框）一律不出现。**块的先后次序每轮打乱，块内字母保序，所以要孩子自己判断先拼哪一块；判定/四线格/答完弹框全部复用普通拼写那一套（`judgeSpell()` 从 `toggleCandidate()` 里抽出来共用）。`tools/check_sight_spell.js` 七项断言：词池 95、95 词全有中文、块内容与切分表一致且下标连续、按词序点完必对、再点整块撤回、先点最后一块不误判、普通拼写不被带进块模式。
+- **练习方式合并，底部加「看中文」**：删掉「听音拼单词 / 中文转单词」二选一——两条线其实只差「声音先到还是中文先到」，给孩子多一层元认知反而更乱。现在一律先进发音，卡住再点底部新按钮「看中文」（再点「收起中文」），释义在进度行与四线格之间单行淡入；拼错后字母提示（ABC）照旧出现。招式变量 `spellConfigMode` 删除，新增 `spellShowCn`（`loadSpellWord()` / `__debug.setSpell()` 都会重置），`startSpellChapter(chapterId)` 不再收模式参数。配置页只剩干扰强度三卡 + 开始。
+- **认读池从 95 条扩到 610 条（音图可切词也进来）**：原先的判断口径是「拼写规则是否彻底失效」，只有 95 条整词能练，单元一切就只剩 2–4 条（三上 U4 只有 2 条）。现在改成按**「这个词能不能分块」**入池，两层数据合并：
+  - 95 条规则失效词 → 人工认读体（块内不再拆：`mother = mo·th·er`、`chocolate = cho·co·la·te`）
+  - 528 条**音图规则可切词** → 音图块（`school = s·ch·oo·l`、`eraser = e·ra·ser`、`classroom = cl·a·ss·roo·m`）
+  
+  去重后 **610 条**，三上各单元 18 / 29 / 25 / 20 / 11 / 20 / 20，U4 从 2 条变 11 条。纯单字母块的词（`let = l·e·t`、`in = i·n`）**不入池**——它们跟「单词拼写」逐字母完全一样，收进来只会制造重复。数据由 `tools/gen_block_units.js` 从 `tools/grapheme/split-table.json` 生成 `data/block_units.js`；`utils/sight.js` 新增统一入口 `chunksOf / hasChunks / poolOf / allWords / blockPool`（认读体优先，其次音图块），干扰块池也随之从 145 条涨到 164 条。
+- **模式页后四张两两成排**：8 张卡不再一条一条往下堆——前 4 张（拼写 / 整读拼写 / 听写 / 全部单词）保持全宽，后 4 张（对对碰 / 连连 / 错词本 / 闪卡）改成 2×2 半宽小卡（`drawTileCard()`：标题居中、一行小字副标、不放箭头），整体高度从 8×(74+8) 降到 4×(92+8) + 2×(108+10)，小屏也不用挤成一团。高度由 `cardH = (avail - gap*4.4 - rowGap) / (4 + 2*1.18)` 反解，半宽卡恒为 `1.18 × cardH`。副标同步缩短（「英中配对消除」「拖动字母连成词」「错的词集中练」「整词多见面」），「错词本 · 学习统计」精简为**「错词本」**。
+- **整词按单元取词 + 干扰块**：「拼写 · 整体认读」不再一进去就是 95 条平铺——先到章节页选单元（`sightFlow` 标记），卡片副标写「N 个整词」，本单元 0 整词的单元置灰（`enabled = openOk && sightOk`，进不去空局），「全书词表」那卡是「全六册 95 个整词」。选完进配置页（标题「拼写 · 整体认读」），**干扰强度同样可选，但干扰项是「干扰块」不是字母**：从 `sight.index()` 里挑长度 ≤3 且不等于本词真块的认读体混进候选（`need = 档位 × 块数`，总字母封顶 30），档位用独立变量 `sightDistractLevel`（**默认 0**，普通拼写仍是 `spellDistractLevel = 1`），互不影响。`tools/check_sight_unit.js` 七项断言：单元词池只含本单元整词、单元并集 = 本册去重、按单元进答题页词池对得上、空单元返回空、0/1/2 倍块数倍数正确且不超 30 字母、干扰块永不与真块重复、有干扰块时按真块点完仍判对。
+- **答对弹框保持单格（回到原来的样式）**：拼写页、字母连连共用同一个 `drawSpellDialog()`，只画一格四线三格放正确词 + 中文释义 + 「听发音」「下一个/继续」。孩子拼错的过程不在弹框里回放，也不分认读体、不换色、不打块间淡点——`two` 和 `bird` 在弹框里长得一样，所有字母等距排开、共用一条字符基线（`drawStaffRow()` 不再接 `chunkSet` 参数，避免字母上下错行）。`drawStaffRow()` 是可复用的四线三格 helper（x-height 校准字号、超宽等比压缩）。
+- **例外块在分块读里静音**：`utils/phoneme.js` 改为按块返回 `{c, exc}`，`plan()` 给例外块 `src: null`，`audio.speakChunks()` 只播有 src 的块——不规则块的音不猜、不按通用音念，例外块也不计入「缺音」提示。
+- **音图音用开源 TTS 补齐（56 条）**：`tools/audio/gen_phoneme_audio.py` 走音素级合成（Piper + en_US-amy-medium，MIT/CC-BY-4.0），按 IPA 而非字母名发音，输出 44100/单声道/64kbps mp3，56 条共 192KB；分块读覆盖率 17.9% → **100%（531/531）**。配套 `tools/gen_preview_phoneme.js` 出试听页 `docs/preview-phoneme.html`。
+- **分块读 + 音图音清单**：新增 `utils/phoneme.js`（块→是否可出声、播放计划）与 `audio.speakChunks()`，闪卡页可「分块读」（`b → ir → d → bird`）；单字母与双写复用已有字母音，多字母音图缺 56 条，缺音时不播半个词、改为播整词并提示缺哪条。新增 `tools/audio/gen_phoneme_list.js`（生成 `data/phoneme_list.js`/`data/phoneme_audio.js`/`docs/phoneme-record-list.md`）与 `tools/check_phoneme.js`。
+- **整词直达配置页**：「拼写 · 整体认读」卡点进去不再弹回单元页重选——玩家本来就是从单元页选完单元进来的，spellChapterId 已有值且该单元有可切分词时直接进配置页（新增 sightSkipChapter 决定配置页返回键回模式页还是回单元页）；只有当前单元一个能分块的词都没有、或还没选过单元时才回单元页。进答题页时两个标志一起复位。
+- **新增连连网格预览工具**：`tools/gen_preview_link.js` → `docs/preview-link.html`，读真实常量与 `utils/link.js` 的 `buildPath` 铺一局，再按 canvas 几何复刻成 HTML，只用于看版式疏密。字母连连本身的网格仍是 6 列 × 8 行 = 48 格（曾有一次性调整到 5 列 × 6 行，随后按要求回退）。
+- **字母点点降密度（真的那个「点点」）**：`dotFillScreen()` 不再按屏幕加满——原来 `cols = clamp(5~8, W/92)`、`rows = clamp(4~11)`，375 宽手机实测 5 列 × 8 行 = 40 格以上。现在**固定 5 列 × 6 行 = 30 格**，格子按可用宽高取小再收 6% 边（375 宽上每格 70.5px、字母方块 59px），`size = cell × 0.42` 的命中半径自然跟着变大。字母种类从 10~20 种收到 **8~14 种**（30 格里每种 2~4 个，不至于点一两下就过一轮）。顶部 HUD 三行原本贴得太紧（得分中心 84 / 剩余时间 116 / 爱心与进度条更挤），一并拉开到 84 / 124 / 152，`topReserve` 152 → 158。新增 `tools/check_dot.js`（40 局随机铺屏）：30 格、种类 8~14、每种 ≥1、格子互不重叠且不压 HUD、目标字母必在屏上；`tools/gen_preview_dot.js` → `docs/preview-dot.html`。
+- **弹框字母贴底线修正（真机截图反馈）**：答对弹框 `drawStaffRow()` 的基线原算成 `y + pad + 3 * lineGap`——那是四线格的**第 4 条线（格子最下面）**，与注释写的「对齐第 3 条线」不符，真机上整行字贴底（`butterfly` 尤明显）。改为 `y + pad + 2 * lineGap`（书写基线），x-height 仍等于一格：上伸字母（b d f l）进上格、下伸字母（y g p）进下格，`fz` 校准后升部 29.8px < 2 格 41.3px、降部 8.3px < 1 格 20.67px，不出格。`drawStaffRow()` 顺带记录 `lastStaffGeom` 并暴露 `__debug.staffGeom()`；`tools/check_spell_dialog.js` 新增断言「基线落在第 3 条线、不得低于第 4 条线」（bird / butterfly / two / chocolate 四词）。预览 `tools/gen_preview_spell_dialog.js` 的 `.letters` 同步改为 `bottom:20.6px / 36px`（基线对齐 top:42.2 的第 3 条线），首卡换成 `butterfly` 对齐真机截图。
+- **整词拼写自检去抖**：`tools/check_sight_spell.js` 的「多字母块字母连在一起」原用全局 `painted.find(p => p.t === ch)` 取 x，`excited` 这类词里 `e` 在别的块也出现，会取到别处的字母而误报（连跑 4 次偶发 1~2 次 FAIL）。改为**只在目标块矩形内**取字母并按 x 排序后校验数量与间距，连跑 8 次全绿。
+- **整体认读改成音素切分（块界 = 发音界）**：原来的 `split.js` 只做拼写模式匹配——看字母组合像不像某个音图（`ck / igh / ea / tion / ar`），**从不看这个词实际怎么读**，于是 `cake` 被切成 `c·a·k·e`（哑 e 单独占一块、点了没声音）、`table` 被切成 `t·a·b·l·e`（`l·e` 拆开读不出 /l/）。用项目里已有的 CMUdict 体检：可切分 778 词里，块数与音素数完全对上的只有 530 条（68.9%）。新增 `tools/grapheme/align.js`：先取词的真实音标，再用「允许块集 × 该词音素串」做动态规划对齐，块界只能落在音素边界上，哑音字母（词尾 e）并入前一块并标成不发声。结果：对齐成功 **697/778（89.6%）**，其余 81 条是真不规则词（`friend` / `clothes` / `should` / `walk`）——**不硬凑**，继续用原来的音图切分。产物 `tools/grapheme/align-table.json`。
+  只作用于**「拼写 · 整体认读」**这一个模块（`data/block_units.js` 由 `tools/gen_block_units.js` 优先取对齐结果生成）：`cake → c·a·ke`、`table → t·a·ble`、`apple → a·pple`、`little → l·i·tt·le`、`people → p·eo·p·le`、`goodbye → g·oo·d·b·ye`；池子 606 条、其中 538 条按音素对齐，总块数 2645 → 2510。普通拼写、查词页、闪卡、结果弹框的切分与渲染**一行未动**。
+- **块音补齐（+6 条，65/65）**：音素切分带出四种以前没有的块音，用 Piper 按 IPA 补录——`ee` /iː/、`oo` /uː/、`le` /əl/（table、apple 的成音节 -le）、`ge` /dʒ/、`se` /s/、`ore` /ɔːɹ/。同时修正 `utils/phoneme.js` 的两条复用规则：①「双写复用字母音」只对**辅音**双写生效（`oo` 以前会被当成 O 的字母音读成 /oʊ/，现在走自己的音）；② 新增「辅音 + 哑 e 复用该辅音音」（`cake` 的 `ke`→/k/、`safe` 的 `fe`→/f/、`coffee` 的 `ffe`→/f/），但 `ce / ge / se / le` 除外——c、g 在 e 前变音、-le 是成音节，必须有自己的音。`tools/check_phoneme.js` 的「清单不许有双写」断言同步收窄为辅音双写，并放行上述复用块。
+- **A/B/C/D 四类对不齐的词分别落刀（本轮）**：81 条按用户口径处理完毕，现对齐 **727/778（93.4%）**，剩 51 条。
+  - **A 组 无音标 9 条**（`colour / colourful / yoghurt / maths / schoolbag / mooncake / zookeeper / dogsled / snorkelling`）：CMUdict 是美音词典，这些英式拼写查不到。`align.js` 新增 `MANUAL_PHON` 手写 ARPAbet 音标兜底，9 条全部对齐（`colour = c·o·l·our`、`schoolbag = s·ch·oo·l·b·a·g`、`mooncake = m·oo·n·c·a·ke`）。其中 `dogsled` 对齐成 `d·o·g·s·l·e·d` 全是单字母块，按既有规则**不进认读池**（和逐字母拼写没区别）。
+  - **B 组 哑字母 23 条 → 哑音单独隔离**：哑字母不再并进前一块，而是**自己占一块并标出来**。`align.js` 的 DP 试过「允许零音块」自动求解，但读音不规则处会给出合法却离谱的解（`should` 被切成 `sh·o·u·l·d`——`o` 当哑块、`u` 读 /ʊ/），所以改用 `MANUAL_SPLIT` 人工表（22 条）定死：`should = sh·ou·l·d`（`l` 哑）、`guide = g·u·i·de`（`u` 哑）、`straight = s·t·r·ai·gh·t`（`gh` 哑）、`wednesday = w·e·d·n·e·s·d·ay`（`d`、`e` 哑）、`clothes = c·l·o·th·e·s`（`e` 哑）。`data/block_units.js` 新增 `SILENT` 表（12 条仍满足「至少一个多字母块」的词），`utils/sight.js` 新增 `silentSetOf / hasSilent`，`game.js` 候选块对哑块改用**灰底 + 虚线描边 + 淡字 + 右上静音圆斜杠**，点它照样把字母填进四线格、只是不出声。`night`/`walk` 这类全单字母块的词不入池，所以最终只有 12 条带哑块标记。
+  - **C 组 读音不规则 42 条 + hurricane/restaurant**：保留原来的音图切分，不硬凑（`friend = f·r·ie·n·d`、`blood = b·l·oo·d`）。
+  - **D 组 星期 / 月份 7 条**：`monday / tuesday / friday / saturday / january / february / august` 整词认，`gen_block_units.js` 新增 `NO_SPLIT` 名单把它们剔出分块池。
+  - 词池 **606 → 597 条**（剔 D 组 7 条 + 全单块词），`docs/align-fail-list.md` 重生成（81 → 51 条，B 组只剩 hurricane / restaurant）。新增 `tools/check_block_silent.js`（6 项断言：哑词都在池里且拼回原词、下标合法且只落在哑字母上、词尾哑 e 不当哑块、关键样本口径、星期月份不拆、A 组已对齐），预览 `tools/gen_preview_silent_blocks.js` → `docs/preview-silent-blocks.png`。
+- **输入栏看切分、弹框看整体（对照）**：整体认读的作答输入栏（四线格）原按 `sight.unitStartSet()` 取边界，只对 97 条人工认读体生效，597 条音图 / 音素块词进去是一条平排，看不到「这个词是几块」。改为**按实际点进来的块**算边界（`spellOrder` 里相邻候选的 `block` 变化处插入块间距 + 中格一个淡点），并新增 `lastInputStarts` + `__debug.inputStarts()` 供自检；边界跟着点击顺序走，先点后面的块也不会标在半块中间。结果弹框保持原来的整体等距（`drawStaffRow()` 不接块信息），于是答对那一刻正好形成对照：作答时 `b·u·tt·er·f·l·y`、弹框里 `butterfly`。`tools/check_sight_spell.js` 新增两条断言（块数≥3 的词点满两块后边界必须落在块之间、普通拼写模式边界必须为空），预览 `tools/gen_preview_input_vs_dialog.js` → `docs/preview-input-vs-dialog.png`。
+- **「看中文」释义挪到按钮正上方**：原来点开释义画在 `y = 126`（进度行下面的页顶），按钮在最底部，点完要抬头找。现在释义落在**「看中文」按钮正上方一排**（`spellCnBtn.y - 14`，字号 19、长释义按比例缩、不换行），按钮在 footer 里垂直居中，上方本来就有 30px 空档，正好塞进去，不压候选块、不动四线格。`tools/check_spell_cn.js` 的断言同步改为「释义必须在按钮上方且相差 ≤34px」，`tools/check_sight_spell.js` 加一条「释义顶部不得高于候选块最低边」，预览 `tools/gen_preview_spell_cn.js` 第 ③ 屏同步。
+- **首页改成「听音两玩 + 册次 + 单元」一页直达，点单元才进八种练习**：原来首页只有「找字母 / 拼单词」两张卡，点「找字母」再进一层选「字母掉落 / 字母点点」，拼单词类还要再选年级、选单元，最多点四下才开始练。现在首页一页排完：`drawNav()` 上半是「听音找字母」两张卡（字母掉落 / 字母点点，组标题右侧挂最高分），下半是「拼单词」组——**组标题下面是 6 格册次 chip**（三上/三下/四上/四下/五上/六上，`shortGrade()` 把「三年级上册」压成「三上」），chip 下方直接铺**当前册全部单元标题卡**（`splitUnitTitle()` 把「Unit 1 · 交友问候」拆成主标题 + 副标，「Welcome unit（起始单元）」显示成 Welcome / 起始单元；`drawUnitCard()` 主标题字号跟着卡高走）。**点 chip 只切册不跳页**（`navBookId`，只影响首页渲染，不动全局 BOOK），单元卡随之换成新册的单元；**点单元才进「选择练习模式」页**（八张卡原样保留，`spellChapterId` 定为该单元，`sightFlow = false`）；该册发音没下载过时先走 `startGradeLoad()`，下完自动直接进模式页（`navPendingChapter`）。卡高按屏高反解（单元卡 `clamp(64,140,(可用高-(行-1)*8)/行)`，7 单元 4 行、6 单元 3 行）。`drawHome()`、`homeModeCards`、`state = 'home'` 早已删除，`dotConfig` 返回键回 `nav`。自检 `tools/check_nav.js` 八条（首页卡 = 听音两卡 + 当前册全部单元且顺序一致、互不重叠不出界不压标题副标、6 chip 顺序与位置、点 chip 不跳页且单元卡换册、点单元进 spellMode 且单元正确、模式页点「单词拼写」仍进 spellConfig、「字母点点」进出正确、`drawHome`/`home` 彻底不存在），配套 `__debug.navCards()/bookChips()/navBook()/spellChapter()/spellModeCards()/tapAt()/tapUp()/goNav()/goBack()/pendingChapter()`；预览 `tools/gen_preview_nav.js` → `docs/preview-nav.png`。 后续微调：听音组标题「听音找字母」改为「找字母」，组内两张卡与单元卡统一换成 **40px 扁按钮**（`drawPillCard()`：标题左、副标右、高度与「字母点点」一致，标题字号 `min(17, h*0.42, w*0.17)`，副标 `min(10.5, h*0.27)` 且超宽截断不缩成蚂蚁字），听音副标精简为「抢点 / 清屏」；单元卡不再按可用高度撑满（原来 64–140），改固定 40px、2 列、行距 10，网格在剩余空间里上下居中（`gridTop = y + (可用高 - 网格高)/2`），页面不再头重脚轻。`__debug` 与 `tools/check_nav.js` 的「卡太小」断言下限同步降到 36px；`tools/check_smoke.js` 的「后台回前台仍能绘制」改成先 hide/show 再 touchStart + `rafCb()` 驱动一帧（触摸只置脏标记，绘制发生在下一帧），不再依赖某张按钮的坐标。

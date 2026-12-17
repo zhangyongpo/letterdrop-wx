@@ -1,0 +1,98 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>哑块隔离</title>
+<style>
+  body{margin:0;padding:20px;background:#faf7f2;color:#2f2418;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{font-size:12px;color:#8a7d6d;margin-bottom:14px;line-height:1.6}
+  .card{background:#fff;border:1px solid #ece1d2;border-radius:12px;padding:12px 12px 14px;margin-bottom:10px}
+  .hd{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+  .word{font:700 17px/1.2 "Andika","Segoe UI",sans-serif}
+  .tag{font-size:11px;color:#a8998a;background:#f6efe4;border-radius:6px;padding:2px 6px}
+  .cands{display:flex;flex-wrap:wrap;gap:12px}
+  .blk{position:relative;display:inline-flex;align-items:center;justify-content:center;
+       min-width:52px;height:52px;padding:0 12px;border-radius:16px;
+       border:2px solid rgba(255,255,255,.85);
+       font:700 24px/1 "Andika","Segoe UI",sans-serif;color:#3d2b1f}
+  .blk.silent{border:2px dashed rgba(120,113,108,.55);color:#a8a29e}
+  .mute{position:absolute;right:9px;top:9px;width:14px;height:14px;border-radius:50%;
+        border:1.6px solid rgba(120,113,108,.85);box-sizing:border-box}
+  .mute:after{content:"";position:absolute;left:2px;top:5.4px;width:8px;height:1.6px;background:rgba(120,113,108,.85);transform:rotate(-45deg)}
+</style></head><body>
+  <h1>「拼写 · 整体认读」候选区：哑音单独隔离</h1>
+  <div class="sub">哑字母不再并进前一块，而是自己占一块，用灰底 + 虚线 + 右上静音标记标出来。<br>
+  点它照样把字母填进四线格，只是这块不出声——孩子能看见「这里有个不发音的字母」。</div>
+  <div class="card">
+    <div class="hd"><span class="word">should</span>
+      <span class="tag">4 块 · 1 个哑块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      sh</span><span class="blk" style="background:#e6f1fb">
+      ou</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      l<i class="mute"></i></span><span class="blk" style="background:#fbe9ea">
+      d</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">could</span>
+      <span class="tag">4 块 · 1 个哑块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      c</span><span class="blk" style="background:#e6f1fb">
+      ou</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      l<i class="mute"></i></span><span class="blk" style="background:#fbe9ea">
+      d</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">guide</span>
+      <span class="tag">4 块 · 1 个哑块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      g</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      u<i class="mute"></i></span><span class="blk" style="background:#e9f6e7">
+      i</span><span class="blk" style="background:#fbe9ea">
+      de</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">straight</span>
+      <span class="tag">6 块 · 1 个哑块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      s</span><span class="blk" style="background:#e6f1fb">
+      t</span><span class="blk" style="background:#e9f6e7">
+      r</span><span class="blk" style="background:#fbe9ea">
+      ai</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      gh<i class="mute"></i></span><span class="blk" style="background:#fdf5d9">
+      t</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">wednesday</span>
+      <span class="tag">8 块 · 2 个哑块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      w</span><span class="blk" style="background:#e6f1fb">
+      e</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      d<i class="mute"></i></span><span class="blk" style="background:#fbe9ea">
+      n</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      e<i class="mute"></i></span><span class="blk" style="background:#fdf5d9">
+      s</span><span class="blk" style="background:#fde7d3">
+      d</span><span class="blk" style="background:#e6f1fb">
+      ay</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">clothes</span>
+      <span class="tag">6 块 · 1 个哑块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      c</span><span class="blk" style="background:#e6f1fb">
+      l</span><span class="blk" style="background:#e9f6e7">
+      o</span><span class="blk" style="background:#fbe9ea">
+      th</span><span class="blk silent" style="background:rgba(120,113,108,.10)">
+      e<i class="mute"></i></span><span class="blk" style="background:#fdf5d9">
+      s</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">cake</span>
+      <span class="tag">3 块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      c</span><span class="blk" style="background:#e6f1fb">
+      a</span><span class="blk" style="background:#e9f6e7">
+      ke</span></div>
+  </div><div class="card">
+    <div class="hd"><span class="word">butterfly</span>
+      <span class="tag">7 块</span></div>
+    <div class="cands"><span class="blk" style="background:#fde7d3">
+      b</span><span class="blk" style="background:#e6f1fb">
+      u</span><span class="blk" style="background:#e9f6e7">
+      tt</span><span class="blk" style="background:#fbe9ea">
+      er</span><span class="blk" style="background:#f3ecfb">
+      f</span><span class="blk" style="background:#fdf5d9">
+      l</span><span class="blk" style="background:#fde7d3">
+      y</span></div>
+  </div>
+</body></html>

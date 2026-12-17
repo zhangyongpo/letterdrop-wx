@@ -1,0 +1,222 @@
+// Copyright (c) 2026 zhangyongpo. SPDX-License-Identifier: Apache-2.0
+// tools/check_nav.js
+// 首页（导航页）自检：听音两玩 + 年级册次 + 单元标题一页直达，点单元才进八种练习
+//   1) 首页卡片 = 字母掉落 / 字母点点 + 当前册的全部单元，顺序与册数据一致
+//   2) 卡片互不重叠、都在屏内、不压标题与副标
+//   3) 6 个册次 chip 顺序正确、在单元卡上方
+//   4) 点 chip 只切册不跳页，单元卡随之换成该册的单元
+//   5) 点单元 → 进入该单元的「选择练习模式」页（spellMode）
+//   6) 模式页里点「单词拼写」→ spellConfig，选单元这套流程没被改坏
+//   7) 点「字母点点」到 dotConfig，返回键回首页
+// 运行：node tools/check_nav.js
+
+const path = require('path');
+const assert = require('assert');
+
+const store = {};
+
+function makeCtx() {
+  const grad = { addColorStop: () => {} };
+  const target = {
+    measureText: (t) => ({ width: String(t).length * 9, actualBoundingBoxAscent: 6 }),
+    fillText: () => {}, fillRect: () => {},
+    createLinearGradient: () => grad,
+    createRadialGradient: () => grad,
+    createPattern: () => ({})
+  };
+  return new Proxy(target, {
+    get(obj, prop) { return (prop in obj) ? obj[prop] : () => {}; },
+    set(obj, p, v) { obj[p] = v; return true; }
+  });
+}
+
+const canvas = {
+  width: 375, height: 812,
+  getContext: () => makeCtx(),
+  requestAnimationFrame: () => 1,
+  toTempFilePathSync: () => ''
+};
+
+global.wx = {
+  createCanvas: () => canvas,
+  getWindowInfo: () => ({
+    windowWidth: 375, windowHeight: 812, pixelRatio: 2,
+    safeArea: { top: 44, bottom: 778, left: 0, right: 375, width: 375, height: 734 }
+  }),
+  getSystemInfoSync: () => ({ windowWidth: 375, windowHeight: 812, pixelRatio: 2 }),
+  getStorageSync: (k) => store[k] || '',
+  setStorageSync: (k, v) => { store[k] = v; },
+  createInnerAudioContext: () => ({
+    src: '', obeyMuteSwitch: true,
+    play() {}, stop() {}, pause() {}, destroy() {}, seek() {},
+    onError() {}, onEnded() {}, onPlay() {}, onCanplay() {}, onStop() {}, onSeeked() {}
+  }),
+  setInnerAudioOption: () => {},
+  loadFont: () => 'Andika',
+  loadSubpackage: (o) => { if (o && o.success) o.success(); return { onProgressUpdate() {} }; },
+  onTouchStart: () => {}, onTouchMove: () => {}, onTouchEnd: () => {},
+  onHide: () => {}, onShow: () => {},
+  showShareMenu: () => {}, onShareAppMessage: () => {}, onShareTimeline: () => {},
+  requestAnimationFrame: () => 1
+};
+
+const { BOOKS } = require(path.join(__dirname, '..', 'data', 'book_index.js'));
+const game = require(path.join(__dirname, '..', 'game.js'));
+const dbg = game.__debug;
+
+assert.ok(dbg, 'game.js 应导出 __debug');
+assert.ok(dbg.navCards, '应导出 __debug.navCards()');
+assert.ok(dbg.bookChips, '应导出 __debug.bookChips()');
+
+const W = 375, H = 812;
+const BOOK_IDS = ['g3', 'g3b', 'g4', 'g4b', 'g5', 'g6'];
+
+let failed = 0;
+function test(name, fn) {
+  try { fn(); console.log('✓ ' + name); }
+  catch (e) { failed += 1; console.log('✗ ' + name + ' :: ' + (e && e.message)); }
+}
+
+function tapRect(rect) {
+  const x = rect.x + rect.w * 0.35;
+  const y = rect.y + rect.h / 2;
+  dbg.tapAt(x, y);
+  dbg.tapUp(x, y);
+}
+
+test('首页 = 听音两卡 + 全部单元 + 当前册各单元 + 底部词典', () => {
+  dbg.goNav();
+  const cards = dbg.navCards();
+  const units = BOOKS[dbg.navBook()].chapters;
+  const practice = cards.filter((c) => c.key !== 'dict');
+  assert.strictEqual(practice.length, 2 + units.length + 1, '应 ' + (2 + units.length + 1) + ' 张练习卡，实际 ' + practice.length);
+  assert.deepStrictEqual(practice.slice(0, 2).map((c) => c.key), ['drop', 'dot']);
+  assert.deepStrictEqual(practice.slice(2).map((c) => c.id), units.map((u) => u.id).concat(['all']),
+    '单元顺序 = 册数据顺序 + 全部单元（最后一张）');
+  assert.ok(practice.slice(2).every((c) => c.key === 'unit'), '后端卡片都应是单元卡');
+  const dicts = cards.filter((c) => c.key === 'dict');
+  assert.strictEqual(dicts.length, 1, '首页应恰有 1 个词典入口');
+  const maxUnitBottom = Math.max(...practice.map((c) => c.rect.y + c.rect.h));
+  assert.ok(dicts[0].rect.y >= maxUnitBottom, '词典入口应排在单元卡下方');
+});
+
+test('按钮等高：找字母 / 单元 / 词典同一高度，且高度随单元行数反解', () => {
+  dbg.goNav();
+  const cards = dbg.navCards();
+  const hs = cards.map((c) => Math.round(c.rect.h));
+  assert.ok(hs.every((h) => h === hs[0]), '三类按钮应等高，实际 ' + hs.join('/'));
+  assert.ok(hs[0] >= 40 && hs[0] <= 112, '按钮高应在 40~112，实际 ' + hs[0]);
+  const chips = dbg.bookChips();
+  chips.forEach((c) => assert.ok(Math.round(c.rect.h) < hs[0], '年级 chip 不该跟着变高'));
+  // 单元网格与词典入口不能贴在一起
+  const lastUnit = Math.max(...cards.filter((c) => c.key === 'unit').map((c) => c.rect.y + c.rect.h));
+  const dictTop = cards.find((c) => c.key === 'dict').rect.y;
+  assert.ok(dictTop - lastUnit >= 12, '单元与词典之间应留空隙，实际 ' + (dictTop - lastUnit).toFixed(1));
+  // 页面要按单元数量撑满：加了「全部单元」后每册都是 7~8 张卡（4 行），两颗册都该铺到底
+  const h7 = hs[0];
+  const chip = dbg.bookChips()[1];               // 三下
+  dbg.tapAt(chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2);
+  dbg.tapUp(chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2);
+  const h6 = dbg.navCards()[0].rect.h;
+  assert.ok(Math.abs(h6 - h7) <= 2, '两册都是 4 行（含全部单元），按钮高度应基本一致（' + h6 + ' vs ' + h7 + '）');
+  const bottom = Math.max(...dbg.navCards().map((c) => c.rect.y + c.rect.h));
+  assert.ok(H - bottom < 50, '内容应铺到页面底部（只留安全区 + 12px），底部空白 ' + (H - bottom).toFixed(1) + 'px');
+});
+
+test('卡片互不重叠、都在屏内、不压标题与副标', () => {
+  const cards = dbg.navCards();
+  cards.forEach((c) => {
+    const tag = c.id || c.key;
+    assert.ok(c.rect.x >= 0 && c.rect.x + c.rect.w <= W + 0.01, tag + ' 横向出界');
+    assert.ok(c.rect.y > H * 0.14, tag + ' 压到标题或副标（y=' + c.rect.y.toFixed(1) + '）');
+    assert.ok(c.rect.y + c.rect.h <= H * 0.985, tag + ' 竖向出界（bottom=' + (c.rect.y + c.rect.h).toFixed(1) + '）');
+    assert.ok(c.rect.w > 60 && c.rect.h >= 36, tag + ' 卡太小，点不中');
+  });
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = i + 1; j < cards.length; j++) {
+      const a = cards[i].rect, b = cards[j].rect;
+      const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      assert.ok(!overlap, (cards[i].id || cards[i].key) + ' 与 ' + (cards[j].id || cards[j].key) + ' 重叠');
+    }
+  }
+});
+
+test('6 个册次 chip 顺序正确、在单元卡上方', () => {
+  const chips = dbg.bookChips();
+  assert.strictEqual(chips.length, 6, '应 6 个 chip，实际 ' + chips.length);
+  assert.deepStrictEqual(chips.map((c) => c.id), BOOK_IDS, '册次顺序：' + chips.map((c) => c.id).join(','));
+  chips.forEach((c) => assert.ok(c.rect.h >= 26, c.id + ' chip 太矮'));
+  for (let i = 1; i < chips.length; i++) {
+    assert.ok(chips[i].rect.x >= chips[i - 1].rect.x + chips[i - 1].rect.w, 'chip 重叠');
+  }
+  const firstUnit = dbg.navCards().find((c) => c.key === 'unit');
+  assert.ok(chips[0].rect.y + chips[0].rect.h <= firstUnit.rect.y, 'chip 应排在单元卡上方');
+});
+
+test('点 chip 只切册不跳页，单元卡换成该册的单元', () => {
+  dbg.goNav();
+  const chips = dbg.bookChips();
+  const target = chips[3];                       // 四年级下册：6 个单元
+  dbg.tapAt(target.rect.x + target.rect.w / 2, target.rect.y + target.rect.h / 2);
+  dbg.tapUp(target.rect.x + target.rect.w / 2, target.rect.y + target.rect.h / 2);
+  assert.strictEqual(dbg.state(), 'nav', '点 chip 不应跳页，实际 ' + dbg.state());
+  assert.strictEqual(dbg.navBook(), target.id, '册次应切到 ' + target.id);
+  const units = dbg.navCards().filter((c) => c.key === 'unit');
+  assert.deepStrictEqual(units.map((c) => c.id), BOOKS[target.id].chapters.map((u) => u.id).concat(['all']),
+    '单元卡应换成新册的单元（末张是全部单元）');
+  assert.strictEqual(store.letterdrop_book, target.id, '切册应写进本地存储，下次进来还是这本');
+});
+
+test('375 屏册次一屏放得下（不滚动），窄屏才允许横滑', () => {
+  dbg.goNav();
+  const chips = dbg.bookChips();
+  assert.strictEqual(chips.length, 6);
+  chips.forEach((c, i) => {
+    assert.ok(c.rect.x >= 0 && c.rect.x + c.rect.w <= W + 0.01, '第 ' + i + ' 个 chip 出屏：' + c.rect.x.toFixed(1));
+  });
+  const scroll = dbg.chipScroll();
+  assert.strictEqual(scroll.max, 0, '375 屏不应产生滚动量，实际 ' + scroll.max);
+  assert.strictEqual(scroll.x, 0);
+});
+
+test('点单元进入该单元的练习模式页', () => {
+  dbg.goNav();
+  const chips = dbg.bookChips();
+  dbg.tapAt(chips[0].rect.x + chips[0].rect.w / 2, chips[0].rect.y + chips[0].rect.h / 2); // 三上（内置，不依赖分包）
+  const unit = dbg.navCards().find((c) => c.key === 'unit');
+  tapRect(unit.rect);
+  assert.strictEqual(dbg.state(), 'spellMode', '点单元应进 spellMode，实际 ' + dbg.state());
+  assert.strictEqual(dbg.spellChapter(), unit.id, '当前单元应是 ' + unit.id + '，实际 ' + dbg.spellChapter());
+});
+
+test('模式页里点「单词拼写」仍进 spellConfig', () => {
+  dbg.goNav();
+  const chips = dbg.bookChips();
+  dbg.tapAt(chips[0].rect.x + chips[0].rect.w / 2, chips[0].rect.y + chips[0].rect.h / 2);
+  const unit = dbg.navCards().find((c) => c.key === 'unit');
+  tapRect(unit.rect);
+  assert.strictEqual(dbg.state(), 'spellMode');
+  const card = dbg.spellModeCards().find((c) => c.mode === 'spell');
+  assert.ok(card, '模式页应有「单词拼写」卡');
+  tapRect(card.rect);
+  assert.strictEqual(dbg.state(), 'spellConfig', '应进 spellConfig，实际 ' + dbg.state());
+});
+
+test('点「字母点点」到 dotConfig，其返回键回首页', () => {
+  dbg.goNav();
+  const d = dbg.navCards().find((x) => x.key === 'dot');
+  dbg.tapAt(d.rect.x + d.rect.w / 2, d.rect.y + d.rect.h / 2);
+  assert.strictEqual(dbg.state(), 'dotConfig', '应到 dotConfig，实际 ' + dbg.state());
+  dbg.goBack();
+  assert.strictEqual(dbg.state(), 'nav', '返回应回首页，实际 ' + dbg.state());
+});
+
+test('源码里不再有「找字母」中转页', () => {
+  const src = require('fs').readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8');
+  assert.ok(!/function drawHome/.test(src), 'drawHome 应已删除');
+  assert.ok(!/state === 'home/.test(src), '不应再有 home 状态分支');
+});
+
+console.log('');
+console.log(failed ? 'FAIL ' + failed : 'NAV_OK');
+process.exit(failed ? 1 : 0);

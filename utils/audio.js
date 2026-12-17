@@ -12,15 +12,17 @@ const { WORD_AUDIO } = require('../data/word_audio');
 const { CN_AUDIO } = require('../data/cn_audio');
 const { slug, packageRoot, cnPackageRoot } = require('../data/book_index');
 const adapter = require('../platform/adapter');
+const phoneme = require('./phoneme');
 
 const ctxMap = {};
 
 // 逐字母拼读时，相邻两个字母之间的停顿（毫秒）。调小=更紧凑，调大=更清晰。
-const LETTER_SPELL_GAP_MS = 80;
+const LETTER_SPELL_GAP_MS = 120;
 
 // 当前正在播放的单词音频：快速连点不同卡片时先停上一条，避免多个发音叠在一起
 let activeWordCtx = null;
-// 逐字母拼读回退链的代号：新的一次点读会让旧链自行终止
+// 逐字母拼读回退链的代号：新的一次点读会让旧链自行终止。
+// 同时用于打断「字母念两遍」的第二次播放（切后台 / 换词后不再补念）。
 let fallbackGen = 0;
 
 // 统一创建音频上下文：优先 '/assets/...'（历史行为不变），加载失败时自动换
@@ -75,11 +77,15 @@ function speakLetter(letter) {
 
 // 播报两遍：第一遍自然结束后，间隔 gapMs 再播第二遍。
 // 每遍使用独立的临时 InnerAudioContext，避免复用 stop/play 截断上一遍。
+// 代号 guard：期间若发生「切后台 / 点读别的词」（fallbackGen 变化），第二遍直接放弃，
+// 否则用户切走或已经点了新词，上一组字母还会再念一遍。
 function announceLetter(letter, gapMs) {
   const up = String(letter).toUpperCase();
   const gap = typeof gapMs === 'number' ? gapMs : 600;
+  const gen = fallbackGen;
   let played = 0;
   const playOne = () => {
+    if (gen !== fallbackGen) return;
     try {
       const c = createCtx(letterSrc(up), (res, ctx) => {
         try { ctx.destroy(); } catch (e) {}
@@ -97,10 +103,11 @@ function announceLetter(letter, gapMs) {
   playOne();
 }
 
-// 逐字母拼读回退：跳过空格/连字符，只念字母名（短语也能有声音反馈）。
-// 用于分包尚未加载、或个别词条没有预生成发音时，保证任何单词都能出声。
-// 可选 onDone 供「听写」的发音序列知道英文这一片段何时结束，再接下一段。
-function announceWord(word, gapMs, onDone) {
+// 逐字母拼读：跳过空格/连字符，只念字母名（短语也能有声音反馈）。
+// 这是「读字母 / 拼写核对」动作，不是自然拼读（音素），别拿来教发音。
+// 可选 onDone 供「听写」的发音序列知道英文这一片段何时结束，再接下一段；
+// 可选 onStep(i, ch) 在每个字母念出前回调（i=-1 表示整串结束），供界面逐字母点亮。
+function announceWord(word, gapMs, onDone, onStep) {
   // 新的一次点读先终止上一条尚未播完的拼读链，避免连点时字母音叠加
   const gen = ++fallbackGen;
   if (activeWordCtx) {
@@ -110,10 +117,21 @@ function announceWord(word, gapMs, onDone) {
   const letters = String(word).toLowerCase().replace(/[^a-z]/g, '').split('');
   const gap = typeof gapMs === 'number' ? gapMs : LETTER_SPELL_GAP_MS;
   let i = 0;
+  const step = (idx) => {
+    if (typeof onStep !== 'function') return;
+    try { onStep(idx, idx >= 0 ? (letters[idx] || '') : ''); } catch (e) {}
+  };
   const playNext = () => {
+    // 被打断时不再回调 onStep(-1)：新的调用方会立刻 step(0)，
+    // 旧链再发一次「结束」会把新一次的高亮清掉。
     if (gen !== fallbackGen) return;
-    if (i >= letters.length) { if (typeof onDone === 'function') onDone(); return; }
+    if (i >= letters.length) {
+      step(-1);
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
     const up = letters[i].toUpperCase();
+    step(i);          // 先点亮，再出声
     i += 1;
     try {
       const c = createCtx(letterSrc(up), (res, ctx) => {
@@ -127,6 +145,15 @@ function announceWord(word, gapMs, onDone) {
     }
   };
   playNext();
+}
+
+// 兜底提示：真实单词发音取不到时（分包未就绪 / 清单缺条 / 播放失败），
+// 之前是静默改念字母，家长会以为「这词就读成这样」。现在把这件事告诉界面。
+let fallbackNotifier = null;
+function setFallbackNotifier(fn) { fallbackNotifier = fn || null; }
+function notifyFallback(word) {
+  if (!fallbackNotifier) return;
+  try { fallbackNotifier(word); } catch (e) {}
 }
 
 // ---- 年级分包状态 ----
@@ -242,11 +269,12 @@ function playEnPart(en, onEnded) {
   const f = slug(en);
   const list = (WORD_AUDIO && WORD_AUDIO[currentGrade]) || [];
   if (list.indexOf(f) < 0 || !readyMap[currentGrade]) {
+    notifyFallback(en);
     announceWord(en, LETTER_SPELL_GAP_MS, () => onEnded(true));
     return;
   }
   playPart(packageRoot(currentGrade) + f + '.mp3', onEnded,
-    () => announceWord(en, LETTER_SPELL_GAP_MS, () => onEnded(true)));
+    () => { notifyFallback(en); announceWord(en, LETTER_SPELL_GAP_MS, () => onEnded(true)); });
 }
 
 // 中文片段：中文音频未就绪时直接跳过（不逐字拼读中文），由序列立即接下一段
@@ -277,7 +305,36 @@ function speakSequence(parts, gapMs) {
 }
 
 // 单词真实发音上下文缓存：按「年级 + 词条」复用，反复调用时先 stop 再 play。
+// 微信对同时存在的 InnerAudioContext 实例有约束（社区常见上限约 10 个），
+// 而一个学期有 900+ 词条，之前无上限缓存会在「把全部单词翻一遍」后堆出上百个实例，
+// 表现为后面的喇叭点了不出声、内存持续上涨。因此做 LRU：只保留最近用过的 N 个，
+// 超出时销毁最久未用的一个；正在播放的那个永不淘汰。
 const wordCtxMap = {};
+const wordCtxOrder = [];        // LRU 顺序：最近使用的排在末尾
+const WORD_CTX_CAP = 10;
+
+function dropWordCtx(key) {
+  const c = wordCtxMap[key];
+  if (!c) return;
+  try { c.stop(); } catch (e) {}
+  try { c.destroy(); } catch (e) {}
+  delete wordCtxMap[key];
+  const i = wordCtxOrder.indexOf(key);
+  if (i >= 0) wordCtxOrder.splice(i, 1);
+}
+
+function touchWordCtx(key) {
+  const i = wordCtxOrder.indexOf(key);
+  if (i >= 0) wordCtxOrder.splice(i, 1);
+  wordCtxOrder.push(key);
+  // 淘汰最久未用；若恰好是当前在播的实例，把它挪回队尾，继续看下一个
+  let guard = wordCtxOrder.length + 1;
+  while (wordCtxOrder.length > WORD_CTX_CAP && guard-- > 0) {
+    const old = wordCtxOrder.shift();
+    if (wordCtxMap[old] && wordCtxMap[old] === activeWordCtx) { wordCtxOrder.push(old); continue; }
+    dropWordCtx(old);
+  }
+}
 
 // 播放单词真实发音：优先播分包内 edge-tts 预生成的 mp3；
 // 分包未加载 / 清单未覆盖 / 播放失败时回退为逐字母拼读。
@@ -287,6 +344,7 @@ function speakWord(word) {
   const f = slug(word);
   const list = (WORD_AUDIO && WORD_AUDIO[currentGrade]) || [];
   if (list.indexOf(f) < 0 || !readyMap[currentGrade]) {
+    notifyFallback(word);
     announceWord(word);
     return;
   }
@@ -296,7 +354,11 @@ function speakWord(word) {
     if (!c) {
       c = createCtx(packageRoot(currentGrade) + f + '.mp3', (res, ctx) => {
         console.log('[audio] 单词发音所有路径均失败，回退拼读', f, res && res.errMsg);
-        if (wordCtxMap[key] === ctx) delete wordCtxMap[key];
+        if (wordCtxMap[key] === ctx) {
+          if (activeWordCtx === ctx) activeWordCtx = null;
+          dropWordCtx(key);
+        }
+        notifyFallback(word);
         announceWord(word);
       });
       // 首次播放在「刚切页 / 文件未缓存」时偶尔被静默丢弃；
@@ -311,11 +373,31 @@ function speakWord(word) {
       try { activeWordCtx.stop(); } catch (e) {}
     }
     activeWordCtx = c;
+    touchWordCtx(key);   // 复用也算一次使用，刷新 LRU 顺序并淘汰超额实例
     c.stop();
     c.play();
   } catch (e) {
+    notifyFallback(word);
     announceWord(word);
   }
+}
+
+// 一次性停掉所有在途声音：切后台 / 退出游戏时调用。
+// 包括：字母两遍播报、逐字母拼读链、听写发音序列、单词与字母的缓存实例。
+// 只停不删字母实例（最多 26 个，重建成本高）；单词实例直接销毁并清空缓存，
+// 既立刻静音，也把「切后台期间挂着一堆音频实例」的占用一起释放。
+function stopAllAudio() {
+  fallbackGen += 1;      // 作废在途的拼读链与「念第二遍」
+  stopSpeakSequence();   // 内部再自增 gen、清序列定时器并销毁当前片段
+  if (activeWordCtx) {
+    try { activeWordCtx.stop(); } catch (e) {}
+    activeWordCtx = null;
+  }
+  Object.keys(wordCtxMap).forEach((k) => dropWordCtx(k));
+  wordCtxOrder.length = 0;
+  Object.keys(ctxMap).forEach((k) => {
+    try { ctxMap[k].stop(); } catch (e) {}
+  });
 }
 
 // iOS 微信小游戏（尤其高版本 iOS / 新版微信）要求音频的「首次播放」必须在用户手势链内触发，
@@ -335,8 +417,28 @@ function unlockAudio() {
   } catch (e) {}
 }
 
+// 「分块读」：按读音块逐块出声（b · ir · d），最后接整词。
+// 缺音的块直接跳过（不假装播过），由调用方决定要不要先提示。
+function speakChunks(word, gapMs, onDone) {
+  stopSpeakSequence();
+  const gen = seqGen;
+  const gap = typeof gapMs === 'number' ? gapMs : 180;
+  const parts = phoneme.plan(word).filter((p) => p.src && phoneme.has(p.c));
+  let i = 0;
+  const next = () => {
+    if (gen !== seqGen) return;
+    if (i >= parts.length) { if (onDone) onDone(); return; }
+    const p = parts[i++];
+    playPart(p.src,
+      (ok) => { if (gen !== seqGen) return; seqTimer = setTimeout(next, ok ? gap : 0); },
+      () => { if (gen !== seqGen) return; seqTimer = setTimeout(next, 0); });
+  };
+  next();
+}
+
 module.exports = {
   speakLetter, announceLetter, announceWord, speakWord, unlockAudio,
-  speakSequence, stopSpeakSequence,
+  speakSequence, speakChunks, stopSpeakSequence, stopAllAudio,
+  setFallbackNotifier,
   setGrade, getGrade, isGradeReady, loadGradeAudio
 };

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>整体认读词的结构切分 · 预览</title>
+<style>
+  html,body{width:390px;margin:0;background:#fff7ee;font-family:-apple-system,"Microsoft YaHei",sans-serif;}
+  canvas{display:block;}
+</style></head>
+<body>
+<canvas id="c" width="780" height="2160" style="width:390px;height:1080px"></canvas>
+<script>
+const DATA = [{"en":"the","cn":"这，那","reason":"视觉词","chunks":["th","e"],"splits":["th","e"],"units":[{"ch":"t","chunkStart":false,"exc":false},{"ch":"h","chunkStart":false,"exc":false},{"ch":"e","chunkStart":true,"exc":false}]},{"en":"this","cn":"这，这个","reason":"视觉词","chunks":["th","i","s"],"splits":["th","i","s"],"units":[{"ch":"t","chunkStart":false,"exc":false},{"ch":"h","chunkStart":false,"exc":false},{"ch":"i","chunkStart":true,"exc":false},{"ch":"s","chunkStart":false,"exc":false}]},{"en":"come","cn":"来","reason":"例外：o 读 /ʌ/ + 哑 e","chunks":null,"splits":["c","o","m","e"],"units":[{"ch":"c","chunkStart":false,"exc":false},{"ch":"o","chunkStart":false,"exc":false},{"ch":"m","chunkStart":false,"exc":false},{"ch":"e","chunkStart":false,"exc":false}]},{"en":"mother","cn":"母亲","reason":"例外：o 读 /ʌ/","chunks":["m","o","th","er"],"splits":["m","o","th","er"],"units":[{"ch":"m","chunkStart":false,"exc":false},{"ch":"o","chunkStart":false,"exc":false},{"ch":"t","chunkStart":true,"exc":false},{"ch":"h","chunkStart":false,"exc":false},{"ch":"e","chunkStart":true,"exc":false},{"ch":"r","chunkStart":false,"exc":false}]},{"en":"eye","cn":"眼睛","reason":"例外：整体认","chunks":["ey","e"],"splits":["ey","e"],"units":[{"ch":"e","chunkStart":false,"exc":false},{"ch":"y","chunkStart":false,"exc":false},{"ch":"e","chunkStart":true,"exc":false}]},{"en":"one","cn":"一","reason":"例外：o 读 /wʌ/，拼写不透明","chunks":null,"splits":["o","n","e"],"units":[{"ch":"o","chunkStart":false,"exc":false},{"ch":"n","chunkStart":false,"exc":false},{"ch":"e","chunkStart":false,"exc":false}]},{"en":"two","cn":"二","reason":"例外：w 不发音","chunks":null,"splits":["t","w","o"],"units":[{"ch":"t","chunkStart":false,"exc":false},{"ch":"w","chunkStart":false,"exc":false},{"ch":"o","chunkStart":false,"exc":false}]},{"en":"bookshelf","cn":"书架","reason":"例外：含 oo /ʊ/","chunks":null,"splits":["b","oo","k","shelf"],"units":[{"ch":"b","chunkStart":false,"exc":false},{"ch":"o","chunkStart":false,"exc":false},{"ch":"o","chunkStart":false,"exc":false},{"ch":"k","chunkStart":false,"exc":false},{"ch":"s","chunkStart":false,"exc":false},{"ch":"h","chunkStart":false,"exc":false},{"ch":"e","chunkStart":false,"exc":false},{"ch":"l","chunkStart":false,"exc":false},{"ch":"f","chunkStart":false,"exc":false}]},{"en":"everyone","cn":"每个人，人人","reason":"半规则：e 弱读","chunks":null,"splits":["e","v","er","y","one"],"units":[{"ch":"e","chunkStart":false,"exc":false},{"ch":"v","chunkStart":false,"exc":false},{"ch":"e","chunkStart":false,"exc":false},{"ch":"r","chunkStart":false,"exc":false},{"ch":"y","chunkStart":false,"exc":false},{"ch":"o","chunkStart":false,"exc":false},{"ch":"n","chunkStart":false,"exc":false},{"ch":"e","chunkStart":false,"exc":false}]},{"en":"listen","cn":"听","reason":"例外：t 不发音","chunks":null,"splits":["l","i","s","t","e","n"],"units":[{"ch":"l","chunkStart":false,"exc":false},{"ch":"i","chunkStart":false,"exc":false},{"ch":"s","chunkStart":false,"exc":false},{"ch":"t","chunkStart":false,"exc":false},{"ch":"e","chunkStart":false,"exc":false},{"ch":"n","chunkStart":false,"exc":false}]},{"en":"guess","cn":"猜","reason":"例外：gu 读 /g/ + 哑 ue","chunks":["g","ue","ss"],"splits":["g","ue","ss"],"units":[{"ch":"g","chunkStart":false,"exc":false},{"ch":"u","chunkStart":true,"exc":false},{"ch":"e","chunkStart":false,"exc":false},{"ch":"s","chunkStart":true,"exc":false},{"ch":"s","chunkStart":false,"exc":false}]},{"en":"orange","cn":"橙色（的）","reason":"例外：o 读 /ɒ/ + ge 读 /dʒ/","chunks":["o","r","a","ng","e"],"splits":["o","r","a","ng","e"],"units":[{"ch":"o","chunkStart":false,"exc":false},{"ch":"r","chunkStart":false,"exc":false},{"ch":"a","chunkStart":false,"exc":false},{"ch":"n","chunkStart":true,"exc":false},{"ch":"g","chunkStart":false,"exc":false},{"ch":"e","chunkStart":true,"exc":false}]}];
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+ctx.scale(2, 2);
+const W = 390, PAD = 22;
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+ctx.fillStyle = '#fff7ee'; ctx.fillRect(0, 0, W, 1080);
+ctx.fillStyle = '#5a2d00'; ctx.font = 'bold 21px -apple-system,"Microsoft YaHei"';
+ctx.fillText('整体认读词，也能看出结构', PAD, 44);
+ctx.fillStyle = '#9a7654'; ctx.font = '13px -apple-system,"Microsoft YaHei"';
+ctx.fillText('发音例外 ≠ 切不动：拼写边界照样画，只是不标例外色', PAD, 68);
+
+const rowH = 76;
+let y = 92;
+DATA.forEach((d) => {
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  roundRect(PAD, y, W - PAD * 2, rowH - 8, 14); ctx.fill();
+
+  // 词：按块排版，块间留白 + 淡点
+  const fz = 30;
+  ctx.font = 'bold ' + fz + 'px -apple-system,"Microsoft YaHei"';
+  const gap = fz * 0.24;
+  let x = PAD + 16;
+  const baseY = y + 34;
+  d.units.forEach((u) => {
+    if (u.chunkStart) {
+      ctx.fillStyle = 'rgba(140,100,60,0.42)';
+      ctx.beginPath(); ctx.arc(x - gap * 0.5, baseY - fz * 0.28, 1.9, 0, Math.PI * 2); ctx.fill();
+      x += gap;
+    }
+    ctx.fillStyle = '#5a2d00';
+    ctx.fillText(u.ch, x, baseY);
+    x += ctx.measureText(u.ch).width;
+  });
+
+  // 右：块结构 / 未切
+  ctx.textAlign = 'right';
+  ctx.font = '12px -apple-system,"Microsoft YaHei"';
+  if (d.chunks && d.chunks.some((c) => c.length > 1)) {
+    ctx.fillStyle = '#8a5a1e';
+    ctx.fillText(d.chunks.join(' · '), W - PAD - 16, baseY - 4);
+  } else if (d.splits && d.splits.length >= 2 && d.splits.every((c) => c.length === 1)) {
+    ctx.fillStyle = 'rgba(90,45,0,0.42)';
+    ctx.fillText('块=单个字母，显示同逐字母', W - PAD - 16, baseY - 4);
+  } else {
+    ctx.fillStyle = 'rgba(90,45,0,0.38)';
+    ctx.fillText('逐字母', W - PAD - 16, baseY - 4);
+  }
+  ctx.textAlign = 'left';
+
+  // 左：中文 + 原因
+  ctx.font = '12px -apple-system,"Microsoft YaHei"';
+  ctx.fillStyle = '#9a7654';
+  const cn = d.cn.length > 14 ? d.cn.slice(0, 14) + '…' : d.cn;
+  ctx.fillText(cn, PAD + 16, y + 62);
+  if (d.reason) {
+    ctx.fillStyle = 'rgba(154,118,84,0.62)';
+    ctx.font = '11px -apple-system,"Microsoft YaHei"';
+    ctx.textAlign = 'right';
+    ctx.fillText(d.reason.length > 22 ? d.reason.slice(0, 22) + '…' : d.reason, W - PAD - 16, y + 62);
+    ctx.textAlign = 'left';
+  }
+  y += rowH;
+});
+
+ctx.fillStyle = '#9a7654'; ctx.font = '12px -apple-system,"Microsoft YaHei"';
+ctx.fillText('49 条有块结构；bookshelf 等切出词零件的退逐字母', PAD, y + 40);
+</script>
+</body></html>

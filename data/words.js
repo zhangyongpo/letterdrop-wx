@@ -106,13 +106,13 @@ const UNIT6 = [
 ];
 
 const CHAPTERS = [
-  { id: 'welcome', name: 'Welcome unit（起始单元）', words: WELCOME },
-  { id: 'u1', name: 'Unit 1 · 交友问候', words: UNIT1 },
-  { id: 'u2', name: 'Unit 2 · 颜色世界', words: UNIT2 },
-  { id: 'u3', name: 'Unit 3 · 数字动物', words: UNIT3 },
-  { id: 'u4', name: 'Unit 4 · 学习用品', words: UNIT4 },
-  { id: 'u5', name: 'Unit 5 · 教室方位', words: UNIT5 },
-  { id: 'u6', name: 'Unit 6 · 家庭成员', words: UNIT6 }
+  { id: 'welcome', name: 'Welcome unit（起始单元）', en: 'Welcome', words: WELCOME },
+  { id: 'u1', name: 'Unit 1 · 交友问候', en: 'Greetings', words: UNIT1 },
+  { id: 'u2', name: 'Unit 2 · 颜色世界', en: 'Colours', words: UNIT2 },
+  { id: 'u3', name: 'Unit 3 · 数字动物', en: 'Numbers and animals', words: UNIT3 },
+  { id: 'u4', name: 'Unit 4 · 学习用品', en: 'School things', words: UNIT4 },
+  { id: 'u5', name: 'Unit 5 · 教室方位', en: 'In the classroom', words: UNIT5 },
+  { id: 'u6', name: 'Unit 6 · 家庭成员', en: 'Family', words: UNIT6 }
 ];
 
 // “全部”章节：合并所有单元

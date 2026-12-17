@@ -1,0 +1,41 @@
+{
+ "idea": {
+  "chunks": [
+   "i",
+   "de",
+   "a"
+  ],
+  "note": "ea 一个块吞了两个音核（IY AH），拆成 de + a"
+ },
+ "diet": {
+  "chunks": [
+   "d",
+   "i",
+   "et"
+  ],
+  "note": "t 吞掉第二个音核（diet = D AY AH T）"
+ },
+ "koala": {
+  "chunks": [
+   "k",
+   "o",
+   "a",
+   "la"
+  ],
+  "note": "l 吞掉第二音核（koala = K OW AA L AH）"
+ },
+ "buy": {
+  "mode": "whole",
+  "chunks": [
+   "buy"
+  ],
+  "note": "uy 合读 /aɪ/，拆开就丢音，归整体认读"
+ },
+ "guy": {
+  "mode": "whole",
+  "chunks": [
+   "guy"
+  ],
+  "note": "uy 合读 /aɪ/，拆开就丢音，归整体认读"
+ }
+}
