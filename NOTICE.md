@@ -31,6 +31,7 @@
 | ----------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `assets/fonts/andika.ttf`                                   | Copyright (c) 2004-2022 SIL International，SIL Open Font License 1.1 | 许可全文见 `assets/fonts/OFL.txt`；字体未修改，未以保留字体名发布衍生版本                   |
 | `assets/audio/A-Z.mp3`、各册 `subpackages/*/audio/words/*.mp3` | 构建期使用 edge-tts 生成，随包离线分发                                            | 生成脚本为 `tools/gen_words_audio.py`（不入上传包）；公开发布前应以所用 TTS 服务条款核对商用授权范围 |
+| `assets/audio/phonemes/*.mp3`（音图音）                  | 合成引擎 Piper（MIT，<https://github.com/rhasspy/piper>）；模型 `en_US-amy-medium`（rhasspy/piper-voices，CC BY 4.0，<https://huggingface.co/rhasspy/piper-voices>） | `tools/audio/gen_phoneme_audio.py` 按 IPA 音素合成，并做裁静音、峰值归一、重采样转码（对原模型输出已作修改）。依 CC BY 4.0 署名：语音模型来自 rhasspy/piper-voices 项目（Amy 声音）；发布分发须保留本条署名 |
 | 教材词汇表                                                       | 依据公开课本 Words and expressions / Vocabulary 页整理                       | 词汇及释义属事实性数据，仅用于英语学习练习                                              |
 
 ## 4. 联系与核验

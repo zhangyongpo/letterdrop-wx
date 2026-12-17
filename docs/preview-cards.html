@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>卡片组件审计</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6efe5;font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#5a2d00}
+.wrap{width:1560px;padding:24px 28px 28px}
+h1{font-size:25px;margin:0 0 4px}
+.lead{font-size:13.5px;color:#8a5a2b;margin:0 0 18px}
+.cols{display:flex;gap:26px}
+.col{flex:1}
+.ch{font-size:14px;font-weight:600;margin:0 0 10px;color:#7a4210;padding-bottom:6px;border-bottom:2px solid rgba(255,122,24,.35)}
+.row{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.card{position:relative;width:340px;height:92px;flex:0 0 340px;color:#fff;display:flex;align-items:center}
+.meta{font-size:11.5px;line-height:1.7;color:#8a5a2b}
+.meta b{color:#c85a0c}
+.hint{font-size:12.5px;color:#23503a;background:rgba(46,157,79,.10);border-left:3px solid rgba(46,157,79,.6);padding:8px 12px;margin-top:6px;border-radius:6px;line-height:1.6}
+.tagline{font-size:12px;color:#a06a33;margin:0 0 6px}
+</style></head><body>
+<div class="wrap">
+<h1>菜单卡片还差最后一层：7 套组件、5 档圆角、5 档字</h1>
+<p class="lead">页面标题 / 副标已统一（32 / 15）。下面这些<b>卡片本身</b>还是各写各的——同样一张菜单卡，圆角 12~22、描边 1.5~3、副标 13~20，排法三套。</p>
+<div class="cols">
+  <div class="col">
+    <p class="ch">现状 · 7 套组件（尺寸按 375 屏真实值绘制）</p>
+    <div id="cur"></div>
+  </div>
+  <div class="col">
+    <p class="ch">建议 · 合并成 2 套 + 1 个白底变体</p>
+    <div id="fix"></div>
+    <div class="hint">圆角只留 18 / 14 两档，描边 2.5 / 2，卡片标题 28 / 22，卡片副标 15 / 13。<br>同一层级的卡长得一样，进页面时不会再「这张比那张圆一点、字大一点」。</div>
+  </div>
+</div>
+</div>
+<script>
+const cur = [
+  { n:'drawMenuCard', use:'选册 / 章节 / 模式前 4 张 / 重试（5 处）', r:22, bd:3, t:28, s:20, pos:'左 32，标题 -16 / 副标 +22', right:'›', bg:'#ff7a18', align:'left' },
+  { n:'drawTileCard', use:'模式页后 4 张（2 处）', r:18, bd:3, t:27, s:13, pos:'居中 0.40h / 0.68h', right:'', bg:'#ff7a18', align:'center' },
+  { n:'drawSelectCard', use:'点点 / 拼写配置的选择卡（2 处）', r:16, bd:2, t:24, s:18, pos:'居中 ±13% / +20%', right:'', bg:'#ff7a18', align:'center' },
+  { n:'drawPillCard', use:'首页扁卡：找字母 / 词典（2 处）', r:14, bd:2.5, t:22, s:13, pos:'标题左 / 副标右', right:'', bg:'#ff7a18', align:'left' },
+  { n:'drawUnitCard', use:'首页单元卡（1 处）', r:14, bd:2.5, t:20, s:12, pos:'小标签上 + 大字下', right:'', bg:'#ff7a18', align:'left', tag:true },
+  { n:'drawButton', use:'再来一局 / 复习错词（3 处）', r:20, bd:0, t:32, s:0, pos:'居中', right:'', bg:'#ff7a18', align:'center' },
+  { n:'drawSoftCard', use:'首页今日学习条（1 处）', r:12, bd:1.5, t:16, s:14, pos:'白底，标题左 / 副标右', right:'', bg:'rgba(255,255,255,0.94)', align:'left', white:true }
+];
+const fix = [
+  { n:'大卡 · 橙底左对齐', use:'选册 / 章节 / 单元列表 / 模式前 4 张', r:18, bd:2.5, t:28, s:15, pos:'标题 -16 / 副标 +22，带 ›', right:'›', bg:'#ff7a18', align:'left' },
+  { n:'小卡 · 橙底居中', use:'模式后 4 张 / 点点与拼写的选择卡', r:14, bd:2, t:22, s:13, pos:'居中 0.40h / 0.68h', right:'', bg:'#ff7a18', align:'center' },
+  { n:'小卡 · 白底变体', use:'未选中的选择卡 / 首页今日条', r:14, bd:2, t:22, s:13, pos:'白底橙边橙字，其余同小卡', right:'', bg:'rgba(255,255,255,0.96)', align:'center', white:true }
+];
+function card(o) {
+  const tc = o.white ? '#5a2d00' : '#fff';
+  const sc = o.white ? '#9a6a3a' : 'rgba(255,255,255,0.92)';
+  let inner = '';
+  if (o.align === 'left') {
+    inner = `<div style="margin-left:32px">
+      <div style="font-size:${o.t}px;line-height:1.1">${o.tag ? '<span style="font-size:12px;opacity:.85">Unit 1</span><br>' : ''}单词拼写</div>
+      <div style="font-size:${o.s}px;color:${sc};margin-top:6px">听音 / 看中文，拼出单词</div></div>`;
+  } else {
+    inner = `<div style="width:100%;text-align:center">
+      <div style="font-size:${o.t}px;line-height:1.1">单词拼写</div>
+      ${o.s ? `<div style="font-size:${o.s}px;color:${sc};margin-top:4px">听音 / 看中文</div>` : ''}</div>`;
+  }
+  return `<div class="row"><div class="card" style="background:${o.bg};border-radius:${o.r}px;border:${o.bd}px solid rgba(255,255,255,0.6);color:${tc}">
+    ${inner}
+    ${o.right ? `<div style="position:absolute;right:28px;font-size:32px">${o.right}</div>` : ''}
+  </div>
+  <div class="meta"><b>${o.n}</b><br>${o.use}<br>圆角 ${o.r} · 描边 ${o.bd} · 标题 ${o.t} · 副标 ${o.s || '—'}<br>${o.pos}</div></div>`;
+}
+document.getElementById('cur').innerHTML = cur.map(card).join('');
+document.getElementById('fix').innerHTML = fix.map(card).join('');
+</script>
+</body></html>

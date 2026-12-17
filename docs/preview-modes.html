@@ -1,0 +1,55 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>二级页高度对照</title>
+<style>
+body{margin:0;padding:20px 24px;background:#f3f1ea;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+h1{font-size:17px;margin:0 0 6px;color:#374151;font-weight:600}
+h2{font-size:12px;margin:0 0 16px;color:#9ca3af;font-weight:400}
+.wrap{display:flex;gap:24px;align-items:flex-start}
+.col{width:375px}
+.cap{font-size:12px;color:#6b7280;margin:0 0 6px 2px}
+.cap b{color:#b45309}
+.phone{background:linear-gradient(#fff7ee,#ffe9d2);border-radius:22px;padding:12px;box-sizing:border-box;
+       box-shadow:0 2px 10px rgba(0,0,0,.08);display:flex;flex-direction:column;overflow:hidden}
+.hdr{height:74px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px}
+.h{font-size:26px;color:#5a2d00}
+.body{padding:0 40px}
+.stack{display:flex;flex-direction:column}
+.tiles{display:grid;grid-template-columns:1fr 1fr;margin-top:0}
+.card{background:#ff7a18;border-radius:16px;display:flex;flex-direction:column;justify-content:center;
+      padding:0 20px;box-sizing:border-box;box-shadow:0 2px 6px rgba(200,90,10,.18)}
+.card.tile{padding:0 14px}
+.card .t{color:#fff;font-size:20px;line-height:1.15}
+.card .s{color:#ffe6d0;font-size:12px;margin-top:4px}
+.card.tile .t{font-size:17px}
+.note{font-size:11px;color:#a58a6d;margin-top:10px}
+</style></head><body>
+<h1>二级页（选择练习模式）：卡片高度压缩</h1>
+<h2>全宽卡 91 → 84，半宽小卡 108 → 91；八张卡整体轻一档，底部余白仍是可控的 20px 以内</h2>
+<div class="wrap">
+<div class="col">
+  <div class="cap">旧版：全宽 <b>91px</b> / 半宽 <b>108px</b></div>
+  <div class="phone" style="height:762px">
+    <div class="hdr"><div class="h">选择练习模式</div></div>
+    <div class="body" style="padding-top:70px">
+      <div class="stack" style="gap:8px;margin-bottom:3px"><div class="card full" style="height:91px"><div class="t">单词拼写</div><div class="s">听音 / 看中文，拼出单词</div></div><div class="card full" style="height:91px"><div class="t">拼写 · 整体认读</div><div class="s">长词、难词按读音块一块一块拼</div></div><div class="card full" style="height:91px"><div class="t">单词听写</div><div class="s">按节奏听发音，写单词</div></div><div class="card full" style="height:91px"><div class="t">全部单词</div><div class="s">浏览本单元所有单词</div></div></div>
+      <div class="tiles" style="gap:10px 12px;width:295px">
+        <div class="card tile" style="height:107.38px"><div class="t">单词对对碰</div><div class="s">英中配对消除</div></div><div class="card tile" style="height:107.38px"><div class="t">字母连连</div><div class="s">拖动字母连成词</div></div><div class="card tile" style="height:107.38px"><div class="t">错词本</div><div class="s">错的词集中练</div></div><div class="card tile" style="height:107.38px"><div class="t">认读闪卡</div><div class="s">整词多见面</div></div>
+      </div>
+      <div class="note">末卡底边 ≈ 790 / 820 · 余白 2px</div>
+    </div>
+  </div>
+</div>
+<div class="col">
+  <div class="cap">新版：全宽 <b>84px</b> / 半宽 <b>91px</b></div>
+  <div class="phone" style="height:762px">
+    <div class="hdr"><div class="h">选择练习模式</div></div>
+    <div class="body" style="padding-top:41px">
+      <div class="stack" style="gap:9px;margin-bottom:4px"><div class="card full" style="height:84px"><div class="t">单词拼写</div><div class="s">听音 / 看中文，拼出单词</div></div><div class="card full" style="height:84px"><div class="t">拼写 · 整体认读</div><div class="s">长词、难词按读音块一块一块拼</div></div><div class="card full" style="height:84px"><div class="t">单词听写</div><div class="s">按节奏听发音，写单词</div></div><div class="card full" style="height:84px"><div class="t">全部单词</div><div class="s">浏览本单元所有单词</div></div></div>
+      <div class="tiles" style="gap:11px 12px;width:295px">
+        <div class="card tile" style="height:90.72px"><div class="t">单词对对碰</div><div class="s">英中配对消除</div></div><div class="card tile" style="height:90.72px"><div class="t">字母连连</div><div class="s">拖动字母连成词</div></div><div class="card tile" style="height:90.72px"><div class="t">错词本</div><div class="s">错的词集中练</div></div><div class="card tile" style="height:90.72px"><div class="t">认读闪卡</div><div class="s">整词多见面</div></div>
+      </div>
+      <div class="note">末卡底边 ≈ 705 / 820 · 余白 87px</div>
+    </div>
+  </div>
+</div>
+</div>
+</body></html>

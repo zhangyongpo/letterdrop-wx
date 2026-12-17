@@ -104,7 +104,7 @@ test('「全部单词」页列出整册全部词（三上 210）', () => {
 test('模式页返回键回首页', () => {
   dbg.goNav();
   tapRect((function(){const u=dbg.navCards().filter((x) => x.key === 'unit');return u[u.length-1].rect;})());
-  tap(40, 34);            // 左上返回键（固定 {x:14,y:14,w:52,h:40}）
+  tap(40, 34 + 44);      // 左上返回键（y 已含 SAFE_TOP，见 drawBackButton 调用）
   assert.strictEqual(dbg.state(), 'nav', '返回应回首页');
 });
 

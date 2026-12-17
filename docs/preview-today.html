@@ -1,0 +1,105 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>首页 · 今日学习成果方案</title>
+<style>
+body{margin:0;padding:18px 20px;background:#f3f1ea;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+h1{font-size:18px;margin:0 0 6px;font-weight:600}
+.lead{font-size:12.5px;color:#6b7280;margin:0 0 14px;line-height:1.7}
+.wrap{display:flex;gap:18px;align-items:flex-start}
+.col{width:375px}
+.cap{font-size:12px;color:#6b7280;margin:0 0 6px 2px}
+.cap b{color:#b45309}
+.phone{position:relative;width:375px;height:812px;border-radius:22px;overflow:hidden;
+  background:linear-gradient(#fff7ee,#ffe9d2);box-shadow:0 6px 18px rgba(120,70,20,.14)}
+.title{position:absolute;left:0;width:100%;text-align:center;font:400 34px/1 sans-serif;color:#5a2d00;transform:translateY(-50%)}
+.sub{position:absolute;left:0;width:100%;text-align:center;font:400 14px/1 sans-serif;color:#8a5a2b;transform:translateY(-50%)}
+.lab{position:absolute;left:16px;width:343px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;box-sizing:border-box}
+.lab span{font:400 13px/1 sans-serif;color:#a06a33}
+.lab i{font:400 12px/1 sans-serif;color:#b99274;font-style:normal}
+.pill{position:absolute;background:#ff7a18;border-radius:14px;border:2.5px solid rgba(255,255,255,.6);
+  box-sizing:border-box;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 12px}
+.pill b{font:400 21px/1 sans-serif;white-space:nowrap}
+.pill i{font:400 12.5px/1 sans-serif;color:rgba(255,255,255,.9);font-style:normal;white-space:nowrap}
+.ucard{position:absolute;background:#ff7a18;border-radius:14px;border:2.5px solid rgba(255,255,255,.6);
+  box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 10px;color:#fff;overflow:hidden}
+.ucard .tag{font:400 11px/1 sans-serif;color:rgba(255,255,255,.8)}
+.ucard .nm{font-weight:400;line-height:1.06}
+.ucard.solo{align-items:center}
+.ucard .solo1{font:400 20px/1 sans-serif}
+.chips{position:absolute;left:16px;width:343px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.chips b{display:block;text-align:center;font:400 13px/30px sans-serif;border-radius:12px;
+  background:rgba(255,255,255,.78);color:#a06a33;border:1.5px solid rgba(255,122,24,.38)}
+.chips b.on{background:#ff7a18;color:#fff;border-color:#ff7a18}
+/* 形态 A */
+.today{position:absolute;left:16px;width:343px;box-sizing:border-box;display:flex;align-items:center;
+  background:rgba(255,255,255,.72);border:1.5px solid rgba(255,122,24,.35);border-radius:14px;padding:0 14px}
+.today .t1{font:400 12.5px/1 sans-serif;color:#a06a33;white-space:nowrap}
+.today .t2{flex:1;text-align:right;font:400 13.5px/1 sans-serif;color:#8a5a2b;white-space:nowrap}
+.today .t3{margin-left:6px;font:400 18px/1 sans-serif;color:rgba(255,122,24,.75)}
+/* 形态 B */
+.todayB{position:absolute;left:16px;width:343px;box-sizing:border-box;
+  background:rgba(255,255,255,.78);border:1.5px solid rgba(255,122,24,.35);border-radius:14px;padding:8px 14px}
+.todayB .row1{display:flex;justify-content:space-between;align-items:baseline}
+.todayB .t1{font:400 12.5px/1 sans-serif;color:#a06a33}
+.todayB .num{font:400 14px/1 sans-serif;color:#c2410c}
+.todayB .bar{height:7px;border-radius:4px;background:rgba(255,122,24,.16);margin:7px 0 6px;overflow:hidden}
+.todayB .bar i{display:block;height:100%;border-radius:4px;background:#ff7a18}
+.todayB .row2{display:flex;justify-content:space-between;font:400 11.5px/1 sans-serif;color:#b99274}
+.todayB .star{color:#ff9a3d;letter-spacing:3px}
+</style></head><body>
+<h1>首页「今日学习成果」：三种落位</h1>
+<p class="lead">几何按 375×812 真机坐标：内容起点 y=112、单元卡 73/行距 11、词典按钮底 723。形态 A 条高 46 + 间距 10，正好落进底部安全区之上（779 / 778）。</p>
+<div class="wrap">
+  <div class="col"><p class="cap">现状：底部只剩一条窄留白，没有任何「学了多少」的反馈</p>
+  <div class="phone">
+    <div class="title" style="top:58px">字母拼拼</div>
+    <div class="sub" style="top:99px">找字母 · 选单元拼单词</div>
+    <div class="lab" style="top:112px"><span>找字母</span><i>最高 0 / 0</i></div>
+    <div class="pill" style="top:136px;left:16px;width:166.5px;height:73px"><b>字母掉落</b><i>抢点</i></div>
+    <div class="pill" style="top:136px;left:192.5px;width:166.5px;height:73px"><b>字母点点</b><i>清屏</i></div>
+    <div class="lab" style="top:221px"><span>拼单词</span><i>三上</i></div>
+    <div class="chips" style="top:245px">
+      <b class="on">三上</b><b class="">三下</b><b class="">四上</b><b class="">四下</b><b class="">五上</b><b class="">六上</b>
+    </div>
+    <div class="ucard solo" style="position:absolute;left:16px;top:285px;width:166.5px;height:73px"><div class="solo1">Welcome</div></div><div class="ucard" style="position:absolute;left:192.5px;top:285px;width:166.5px;height:73px"><div class="tag">Unit 1</div><div class="nm" style="font-size:19px">Greetings</div></div><div class="ucard" style="position:absolute;left:16px;top:369px;width:166.5px;height:73px"><div class="tag">Unit 2</div><div class="nm" style="font-size:19px">Colours</div></div><div class="ucard" style="position:absolute;left:192.5px;top:369px;width:166.5px;height:73px"><div class="tag">Unit 3</div><div class="nm" style="font-size:17px">Numbers and animals</div></div><div class="ucard" style="position:absolute;left:16px;top:453px;width:166.5px;height:73px"><div class="tag">Unit 4</div><div class="nm" style="font-size:19px">School things</div></div><div class="ucard" style="position:absolute;left:192.5px;top:453px;width:166.5px;height:73px"><div class="tag">Unit 5</div><div class="nm" style="font-size:17px">In the classroom</div></div><div class="ucard" style="position:absolute;left:16px;top:537px;width:166.5px;height:73px"><div class="tag">Unit 6</div><div class="nm" style="font-size:19px">Family</div></div><div class="ucard" style="position:absolute;left:192.5px;top:537px;width:166.5px;height:73px"><div class="tag">All</div><div class="nm" style="font-size:19px">全部单元</div></div>
+    <div class="lab" style="top:624px"><span>查词典</span><i>共 957 词</i></div>
+    <div class="pill" style="top:648px;left:16px;width:343px;height:73px"><b>词典</b><i>中英都能搜</i></div>
+    
+  </div></div>
+  <div class="col"><p class="cap"><b>形态 A</b>　46px 细条：一行读完，点进错题本 / 统计页</p>
+  <div class="phone">
+    <div class="title" style="top:58px">字母拼拼</div>
+    <div class="sub" style="top:99px">找字母 · 选单元拼单词</div>
+    <div class="lab" style="top:112px"><span>找字母</span><i>最高 0 / 0</i></div>
+    <div class="pill" style="top:136px;left:16px;width:166.5px;height:73px"><b>字母掉落</b><i>抢点</i></div>
+    <div class="pill" style="top:136px;left:192.5px;width:166.5px;height:73px"><b>字母点点</b><i>清屏</i></div>
+    <div class="lab" style="top:221px"><span>拼单词</span><i>三上</i></div>
+    <div class="chips" style="top:245px">
+      <b class="on">三上</b><b class="">三下</b><b class="">四上</b><b class="">四下</b><b class="">五上</b><b class="">六上</b>
+    </div>
+    <div class="ucard solo" style="position:absolute;left:16px;top:285px;width:166.5px;height:73px"><div class="solo1">Welcome</div></div><div class="ucard" style="position:absolute;left:192.5px;top:285px;width:166.5px;height:73px"><div class="tag">Unit 1</div><div class="nm" style="font-size:19px">Greetings</div></div><div class="ucard" style="position:absolute;left:16px;top:369px;width:166.5px;height:73px"><div class="tag">Unit 2</div><div class="nm" style="font-size:19px">Colours</div></div><div class="ucard" style="position:absolute;left:192.5px;top:369px;width:166.5px;height:73px"><div class="tag">Unit 3</div><div class="nm" style="font-size:17px">Numbers and animals</div></div><div class="ucard" style="position:absolute;left:16px;top:453px;width:166.5px;height:73px"><div class="tag">Unit 4</div><div class="nm" style="font-size:19px">School things</div></div><div class="ucard" style="position:absolute;left:192.5px;top:453px;width:166.5px;height:73px"><div class="tag">Unit 5</div><div class="nm" style="font-size:17px">In the classroom</div></div><div class="ucard" style="position:absolute;left:16px;top:537px;width:166.5px;height:73px"><div class="tag">Unit 6</div><div class="nm" style="font-size:19px">Family</div></div><div class="ucard" style="position:absolute;left:192.5px;top:537px;width:166.5px;height:73px"><div class="tag">All</div><div class="nm" style="font-size:19px">全部单元</div></div>
+    <div class="lab" style="top:624px"><span>查词典</span><i>共 957 词</i></div>
+    <div class="pill" style="top:648px;left:16px;width:343px;height:73px"><b>词典</b><i>中英都能搜</i></div>
+    <div class="today" style="top:731px;height:46px">
+  <div class="t1">今日学习</div><div class="t2">8 词 · 答对 7 · 连续 3 天</div><div class="t3">›</div></div>
+  </div></div>
+  <div class="col"><p class="cap"><b>形态 B</b>　62px 目标条：带今日目标进度与星星，需要先做目标设定</p>
+  <div class="phone">
+    <div class="title" style="top:58px">字母拼拼</div>
+    <div class="sub" style="top:99px">找字母 · 选单元拼单词</div>
+    <div class="lab" style="top:112px"><span>找字母</span><i>最高 0 / 0</i></div>
+    <div class="pill" style="top:136px;left:16px;width:166.5px;height:73px"><b>字母掉落</b><i>抢点</i></div>
+    <div class="pill" style="top:136px;left:192.5px;width:166.5px;height:73px"><b>字母点点</b><i>清屏</i></div>
+    <div class="lab" style="top:221px"><span>拼单词</span><i>三上</i></div>
+    <div class="chips" style="top:245px">
+      <b class="on">三上</b><b class="">三下</b><b class="">四上</b><b class="">四下</b><b class="">五上</b><b class="">六上</b>
+    </div>
+    <div class="ucard solo" style="position:absolute;left:16px;top:285px;width:166.5px;height:73px"><div class="solo1">Welcome</div></div><div class="ucard" style="position:absolute;left:192.5px;top:285px;width:166.5px;height:73px"><div class="tag">Unit 1</div><div class="nm" style="font-size:19px">Greetings</div></div><div class="ucard" style="position:absolute;left:16px;top:369px;width:166.5px;height:73px"><div class="tag">Unit 2</div><div class="nm" style="font-size:19px">Colours</div></div><div class="ucard" style="position:absolute;left:192.5px;top:369px;width:166.5px;height:73px"><div class="tag">Unit 3</div><div class="nm" style="font-size:17px">Numbers and animals</div></div><div class="ucard" style="position:absolute;left:16px;top:453px;width:166.5px;height:73px"><div class="tag">Unit 4</div><div class="nm" style="font-size:19px">School things</div></div><div class="ucard" style="position:absolute;left:192.5px;top:453px;width:166.5px;height:73px"><div class="tag">Unit 5</div><div class="nm" style="font-size:17px">In the classroom</div></div><div class="ucard" style="position:absolute;left:16px;top:537px;width:166.5px;height:73px"><div class="tag">Unit 6</div><div class="nm" style="font-size:19px">Family</div></div><div class="ucard" style="position:absolute;left:192.5px;top:537px;width:166.5px;height:73px"><div class="tag">All</div><div class="nm" style="font-size:19px">全部单元</div></div>
+    <div class="lab" style="top:624px"><span>查词典</span><i>共 957 词</i></div>
+    <div class="pill" style="top:648px;left:16px;width:343px;height:73px"><b>词典</b><i>中英都能搜</i></div>
+    <div class="todayB" style="top:731px;height:62px">
+  <div class="row1"><span class="t1">今日目标</span><span class="num">8 / 15 词</span></div>
+  <div class="bar"><i style="width:53%"></i></div>
+  <div class="row2"><span>答对 7 · 连续 3 天</span><span class="star">☆ ☆ ☆</span></div></div>
+  </div></div>
+</div>
+</body></html>

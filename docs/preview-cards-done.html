@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>模式页卡片：改前 / 改后</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6efe5;font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#5a2d00}
+.wrap{width:1180px;padding:24px 28px 26px}
+h1{font-size:24px;margin:0 0 4px}
+.lead{font-size:13px;color:#8a5a2b;margin:0 0 18px}
+.row{display:flex;gap:44px;align-items:flex-start}
+.col{width:210px}
+.ch{font-size:14px;font-weight:600;margin:0 0 8px;color:#7a4210}
+.ch b{color:#1f7a3c}
+.phone{position:relative;width:206px;height:447px;border-radius:22px;overflow:hidden;
+       background:linear-gradient(180deg,#fff7ec,#fde9d2);box-shadow:0 6px 16px rgba(90,45,0,.14)}
+.ttl{position:absolute;left:0;right:0;text-align:center;font-size:17.6px;transform:translateY(-50%)}
+.meta{font-size:11.5px;line-height:1.65;color:#8a5a2b;margin-top:8px}
+.meta b{color:#c85a0c}
+table{border-collapse:collapse;font-size:12.5px;margin-top:4px}
+th,td{border-bottom:1px solid rgba(90,45,0,.12);padding:6px 12px 6px 0;text-align:left;color:#7a4210}
+th{font-weight:600;color:#5a2d00}
+td.o{color:#a06a33}
+td.n{color:#1f7a3c;font-weight:600}
+</style></head><body>
+<div class="wrap">
+<h1>模式选择页：8 张卡终于是一套了</h1>
+<p class="lead">同一页里前 4 张与后 4 张原来圆角 22/18、描边 3/3、副标 20/13，现在统一成「大卡 / 小卡」两档。</p>
+<div class="row">
+  <div class="col"><p class="ch">改前</p><div class="phone" id="a"></div>
+    <p class="meta"><b>大卡</b> r22 · bd3 · 28/20 · ›32<br><b>小卡</b> r18 · bd3 · 27/13</p></div>
+  <div class="col"><p class="ch">改后 <b>· 两档</b></p><div class="phone" id="b"></div>
+    <p class="meta"><b>大卡</b> r18 · bd2.5 · 28/15 · ›24<br><b>小卡</b> r14 · bd2 · 22/13</p></div>
+  <div class="col" style="width:520px">
+    <p class="ch">全站卡片收敛结果</p>
+    <table>
+      <tr><th>组件</th><th>改前</th><th>改后</th></tr>
+      <tr><td>选册 / 章节 / 模式大卡 / 重试</td><td class="o">r22 · bd3 · 28/20</td><td class="n">r18 · bd2.5 · 28/15</td></tr>
+      <tr><td>模式页后 4 张</td><td class="o">r18 · bd3 · 27/13</td><td class="n">r14 · bd2 · 22/13</td></tr>
+      <tr><td>点点 / 拼写选择卡</td><td class="o">r16 · bd2 · 24~28/18</td><td class="n">r14 · bd2 · 22/13</td></tr>
+      <tr><td>首页扁卡（找字母 / 词典）</td><td class="o">r14 · bd2.5 · 22/13</td><td class="n">r14 · bd2.5 · 22/13（已合规）</td></tr>
+      <tr><td>首页单元卡</td><td class="o">r14 · bd2.5 · 20/12</td><td class="n">r14 · bd2.5 · 22/12（紧凑档）</td></tr>
+      <tr><td>首页今日学习条</td><td class="o">r12 · bd1.5 · 16/14</td><td class="n">r14 · bd2 · 22/13</td></tr>
+      <tr><td>大按钮（再来一局 / 复习错词）</td><td class="o">r20 · 32px</td><td class="n">r18 · 24px</td></tr>
+    </table>
+    <p class="meta">圆角只剩 18 / 14，描边只剩 2.5 / 2，卡片标题只剩 28 / 22，副标只剩 15 / 13。<br>按钮 32 → 24，不再压过卡片标题。</p>
+  </div>
+</div>
+</div>
+<script>
+const S = 206 / 375;
+const CX = (v) => Math.round(v * S * 100) / 100;
+const W = 375, cardW = 295, x0 = (W - cardW) / 2;
+const fulls = [
+  ['单词拼写', '听音 / 看中文，拼出单词'],
+  ['拼写 · 整体认读', '长词、难词按读音块一块一块拼'],
+  ['单词听写', '按节奏听发音，写单词'],
+  ['全部单词', '浏览本单元所有单词']
+];
+const tiles = [['单词对对碰', '英中配对消除'], ['字母连连', '拖动字母连成词'], ['错词本', '错的词集中练'], ['认读闪卡', '整词多见面']];
+const cardH = 84, tileW = (cardW - 12) / 2, tileH = 90.72, gap = 9, rowGap = 11, colGap = 12;
+const startY = 138;
+
+function build(before) {
+  const p = [];
+  p.push(`<div class="ttl" style="top:${CX(90)}px">选择练习模式</div>`);
+  let y = startY;
+  fulls.forEach(([t, s]) => {
+    const r = before ? 22 : 18, bd = before ? 3 : 2.5, tpx = 28, spx = before ? 20 : 15, arr = before ? 32 : 24;
+    p.push(`<div style="position:absolute;left:${CX(x0)}px;top:${CX(y)}px;width:${CX(cardW)}px;height:${CX(cardH)}px;
+      background:#ff7a18;border-radius:${CX(r)}px;border:${CX(bd)}px solid rgba(255,255,255,.6);color:#fff">
+      <div style="position:absolute;left:${CX(32)}px;top:${CX(cardH / 2 - 16)}px;transform:translateY(-50%);font-size:${tpx * S}px;white-space:nowrap">${t}</div>
+      <div style="position:absolute;left:${CX(32)}px;top:${CX(cardH / 2 + 22)}px;transform:translateY(-50%);font-size:${spx * S}px;color:rgba(255,255,255,.92);white-space:nowrap">${s}</div>
+      <div style="position:absolute;right:${CX(28)}px;top:50%;transform:translateY(-50%);font-size:${arr}px">›</div></div>`);
+    y += cardH + gap;
+  });
+  y += gap * 0.4;
+  tiles.forEach(([t, s], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const r = before ? 18 : 14, bd = before ? 3 : 2, tpx = before ? 27 : 22, spx = 13;
+    const tx = x0 + col * (tileW + colGap), ty = y + row * (tileH + rowGap);
+    p.push(`<div style="position:absolute;left:${CX(tx)}px;top:${CX(ty)}px;width:${CX(tileW)}px;height:${CX(tileH)}px;
+      background:#ff7a18;border-radius:${CX(r)}px;border:${CX(bd)}px solid rgba(255,255,255,.6);color:#fff;text-align:center">
+      <div style="position:absolute;left:0;right:0;top:${CX(tileH * 0.40)}px;transform:translateY(-50%);font-size:${tpx * S}px">${t}</div>
+      <div style="position:absolute;left:0;right:0;top:${CX(tileH * 0.68)}px;transform:translateY(-50%);font-size:${spx * S}px;color:rgba(255,255,255,.92)">${s}</div></div>`);
+  });
+  return p.join('');
+}
+document.getElementById('a').innerHTML = build(true);
+document.getElementById('b').innerHTML = build(false);
+</script>
+</body></html>

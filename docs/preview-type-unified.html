@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>字阶统一 · 前后对照</title>
+<style>
+  :root { --ink:#5a2d00; --sub:#8a5a2b; --orange:#ff7a18; --line:rgba(90,45,0,0.18); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#f4ece2; font-family:"PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); }
+  .wrap { width:1560px; padding:26px 28px 30px; }
+  h1 { font-size:26px; margin:0 0 4px; letter-spacing:.5px; }
+  .lead { font-size:14px; color:#8a5a2b; margin:0 0 20px; }
+  .row { display:flex; gap:22px; }
+  .group { flex:1; }
+  .gt { font-size:14px; font-weight:600; margin:0 0 8px; color:#7a4210; }
+  .pair { display:flex; gap:10px; }
+  .phone { position:relative; width:212px; height:330px; border-radius:24px; overflow:hidden;
+           background:linear-gradient(180deg,#fff7ec,#fde9d2); box-shadow:0 6px 16px rgba(90,45,0,.14); }
+  .tag { position:absolute; top:6px; right:8px; font-size:10px; padding:2px 7px; border-radius:8px;
+         background:rgba(90,45,0,.10); color:#8a5a2b; z-index:5; }
+  .tag.new { background:rgba(46,157,79,.16); color:#1f7a3c; }
+  .scale { position:absolute; left:0; top:0; bottom:0; width:26px; }
+  .tick { position:absolute; left:0; right:0; height:1px; background:rgba(90,45,0,.18); }
+  .tick span { position:absolute; right:6px; font-size:9px; color:rgba(138,90,43,.85); transform:translateY(-50%); white-space:nowrap; background:rgba(255,247,236,.85); padding:0 3px; border-radius:4px; }
+  .back { position:absolute; left:9px; width:35px; height:27px; border-radius:14px;
+          border:1.5px solid rgba(255,122,24,.55); background:rgba(255,255,255,.7); }
+  .back::after { content:""; position:absolute; left:13px; top:8px; width:7px; height:7px;
+                 border-left:2px solid var(--orange); border-bottom:2px solid var(--orange); transform:rotate(45deg); }
+  .ttl { position:absolute; left:0; right:0; text-align:center; color:var(--ink); transform:translateY(-50%); white-space:nowrap; }
+  .sub { position:absolute; left:0; right:0; text-align:center; color:var(--sub); transform:translateY(-50%); white-space:nowrap; }
+  .block { position:absolute; left:14px; right:14px; border-radius:12px; background:rgba(255,255,255,.86);
+           border:1px solid rgba(90,45,0,.10); }
+  .block .bt { position:absolute; left:12px; top:50%; transform:translateY(-50%); font-size:11px; color:#a3764a; }
+  .note { margin-top:7px; font-size:11.5px; color:#8a5a2b; line-height:1.55; }
+  .note b { color:#1f7a3c; }
+  .legend { margin-top:18px; display:flex; gap:26px; font-size:12.5px; color:#7a4210; }
+  .legend i { font-style:normal; padding:2px 8px; border-radius:8px; background:rgba(255,255,255,.8); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>标题体系统一：14 页共用一套字号与纵坐标（375 × 812 实测）</h1>
+  <p class="lead">T1 页面标题 32 / T2 副标题 15 / T3 分区标签 13；纵向固定在 SAFE_TOP 下 90 / 122 / 146。首页作为封面页保留品牌标题 36，不参与这套。</p>
+
+  <div class="row" id="row"></div>
+
+  <div class="legend">
+    <i>返回键 y：14 → 14 + SAFE_TOP（58）</i>
+    <i>标题 6 档 → 1 档</i>
+    <i>副标 5 档 → 1 档</i>
+    <i>卡片标题 34/32/30 → 28</i>
+  </div>
+</div>
+
+<script>
+const W = 375, H = 812, SAFE_TOP = 44;
+const S = 212 / W;                 // 缩放：375 → 212
+const SCALE = (v) => Math.round(v * S * 100) / 100;
+
+const pages = [
+  {
+    name: '选册（drawGrade）',
+    old: { title:'选择年级', tpx:48.8, ty:89, sub:'Join In 英语 · 三~六年级（6 册）', spx:18.8, sy:146, blockY:162, blockH:66, block:'年级卡 · 三年级上' },
+    now: { title:'选择年级', tpx:32,   ty:90, sub:'Join In 英语 · 三~六年级（6 册）', spx:15,   sy:122, blockY:162, blockH:66, block:'年级卡 · 三年级上' },
+    note: '标题砍掉 16.8px（48.8→32），副标上收 24px，卡片位置不动。'
+  },
+  {
+    name: '模式选择（drawSpellMode）',
+    old: { title:'选择练习模式', tpx:35.6, ty:97, sub:'', spx:0, sy:0, blockY:122, blockH:58, block:'单词拼写 · 全宽主流程卡' },
+    now: { title:'选择练习模式', tpx:32,   ty:90, sub:'', spx:0, sy:0, blockY:124, blockH:58, block:'单词拼写 · 全宽主流程卡' },
+    note: '标题上提 7px 并缩到 32，卡片随标题下 2px，间距仍 34。'
+  },
+  {
+    name: '词典（drawLexicon）',
+    old: { title:'词典', tpx:28.1, ty:61, sub:'', spx:0, sy:0, blockY:93, blockH:44, block:'搜索框（原来贴着标题）' },
+    now: { title:'词典', tpx:32,   ty:90, sub:'', spx:0, sy:0, blockY:130, blockH:44, block:'搜索框（标题下留 40）' },
+    note: '标题放大 4px 且下移 29px，<b>搜索框必须让位</b>：93 → 130，不再压字。'
+  }
+];
+
+function tick(y, label) {
+  return `<div class="tick" style="top:${SCALE(y)}px"><span>${label}</span></div>`;
+}
+function phone(p, isNew) {
+  const d = isNew ? p.now : p.old;
+  const parts = [];
+  parts.push(`<div class="tag ${isNew ? 'new' : ''}">${isNew ? '统一后' : '统一前'}</div>`);
+  parts.push(`<div class="back" style="top:${SCALE(isNew ? 14 + SAFE_TOP : 14)}px"></div>`);
+  [SAFE_TOP, d.ty, d.sy || null, 146].filter((v) => v !== null).forEach((y) => {
+    parts.push(tick(y, y + ''));
+  });
+  parts.push(`<div class="ttl" style="top:${SCALE(d.ty)}px;font-size:${d.tpx * S}px">${d.title}</div>`);
+  if (d.sub) parts.push(`<div class="sub" style="top:${SCALE(d.sy)}px;font-size:${d.spx * S}px">${d.sub}</div>`);
+  parts.push(`<div class="block" style="top:${SCALE(d.blockY)}px;height:${SCALE(d.blockH)}px"><div class="bt">${d.block}</div></div>`);
+  return `<div class="phone">${parts.join('')}</div>`;
+}
+
+document.getElementById('row').innerHTML = pages.map((p) => `
+  <div class="group">
+    <p class="gt">${p.name}</p>
+    <div class="pair">${phone(p, false)}${phone(p, true)}</div>
+    <p class="note">${p.note}</p>
+  </div>
+`).join('');
+</script>
+</body>
+</html>

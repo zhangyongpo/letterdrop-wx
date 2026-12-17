@@ -1,0 +1,91 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  body{margin:0;padding:26px 30px 40px;background:#fbf6ef;
+       font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#3f2a12}
+  h1{font-size:17px;margin:0 0 6px;font-weight:600}
+  h2{font-size:12.5px;margin:0 0 20px;font-weight:400;color:#8a6a48}
+  .wrap{display:flex;gap:26px;align-items:flex-start}
+  .col{width:375px}
+  .cap{font-size:12px;color:#7a5a38;margin:0 0 8px;text-align:center}
+  .phone{position:relative;background:#fdf1e3;border-radius:26px;overflow:hidden;
+         box-shadow:0 6px 22px rgba(120,70,20,.13)}
+  .title{position:absolute;top:52px;left:0;right:0;text-align:center;font-size:26px;color:#5a2d00}
+  .search{position:absolute;top:92px;left:16px;right:16px;height:46px;background:#fff;border-radius:14px;
+          border:2px solid rgba(255,122,24,.28);color:#b99274;font-size:14px;
+          display:flex;align-items:center;padding-left:18px;box-sizing:border-box}
+  .rows{position:absolute;top:152px;left:16px;right:16px;display:flex;flex-direction:column;gap:8px}
+  .row2{height:86px;background:rgba(255,255,255,.95);border-radius:14px;display:flex;
+        align-items:center;justify-content:space-between;padding:0 14px;font-size:13px;color:#5a4326}
+  .spk{font-size:16px;color:#ff7a18}
+  .mask{position:absolute;inset:0;background:rgba(58,32,8,.34)}
+  .card{position:absolute;left:37.5px;background:#fff;border-radius:22px;
+        box-shadow:0 8px 22px rgba(40,20,0,.28)}
+  .spin{position:absolute;top:18px;left:50%;transform:translateX(-50%)}
+  .t1{position:absolute;top:70px;left:0;right:0;text-align:center;font-size:15px;color:#5a2d00}
+  .t2{position:absolute;top:92px;left:0;right:0;text-align:center;font-size:12px;color:#a06a33}
+  .bar{position:absolute;background:rgba(255,122,24,.16);border-radius:3px;overflow:hidden}
+  .fill{position:absolute;left:0;top:0;background:#ff7a18;border-radius:3px}
+  .note{margin-top:22px;font-size:12px;color:#8a6a48;line-height:1.7}
+</style>
+<h1>词典点陌生册的单词：整页压暗 + 居中「下载中」，期间不许点，下完自动播并解锁</h1>
+<h2>遮罩 rgba(58,32,8,.34) 盖满全屏 · 卡片 300×132px 居中（y=325）· 触摸在 handleTouchStart 就被吃掉，滚动也挡</h2>
+<div class="wrap">
+  <div class="col"><p class="cap">刚点 → 0%：环起转，进度条还没长</p>
+    <div class="phone" style="width:375px;height:812px">
+      <div class="title">词典</div>
+      <div class="search">🔍&nbsp;&nbsp;搜索中文或英文</div>
+      <div class="rows">
+        <div class="row2"><span>butterfly　蝴蝶　G3 · Unit 3</span><span class="spk">🔈</span></div><div class="row2"><span>orange　橙子　G3 · Unit 3</span><span class="spk">🔈</span></div><div class="row2"><span>believe　相信　G5 · Unit 2</span><span class="spk">🔈</span></div><div class="row2"><span>dinosaur　恐龙　G4 · Unit 5</span><span class="spk">🔈</span></div><div class="row2"><span>library　图书馆　G4 · Unit 1</span><span class="spk">🔈</span></div><div class="row2"><span>weekend　周末　G6 · Unit 3</span><span class="spk">🔈</span></div>
+      </div>
+      <div class="mask"></div>
+  <div class="card" style="width:300px;height:132px;top:325px">
+    <div class="spin"><svg width="44" height="44" viewBox="0 0 44 44">
+    <circle cx="22" cy="22" r="13" fill="none" stroke="rgba(255,122,24,.20)" stroke-width="4"/>
+    <circle cx="22" cy="22" r="13" fill="none" stroke="#ff7a18" stroke-width="4" stroke-linecap="round"
+      stroke-dasharray="59.2 81.7"
+      transform="rotate(-90 22 22)"/>
+  </svg></div>
+    <div class="t1">正在下载三下发音</div>
+    <div class="t2">0% · 下完自动播放</div>
+    <div class="bar" style="left:26px;width:248px;top:110px;height:6px">
+      <div class="fill" style="width:0px;height:6px"></div>
+    </div>
+  </div>
+    </div>
+  </div>
+  <div class="col"><p class="cap">下载中 → 63%：数字与进度条同步走</p>
+    <div class="phone" style="width:375px;height:812px">
+      <div class="title">词典</div>
+      <div class="search">🔍&nbsp;&nbsp;搜索中文或英文</div>
+      <div class="rows">
+        <div class="row2"><span>butterfly　蝴蝶　G3 · Unit 3</span><span class="spk">🔈</span></div><div class="row2"><span>orange　橙子　G3 · Unit 3</span><span class="spk">🔈</span></div><div class="row2"><span>believe　相信　G5 · Unit 2</span><span class="spk">🔈</span></div><div class="row2"><span>dinosaur　恐龙　G4 · Unit 5</span><span class="spk">🔈</span></div><div class="row2"><span>library　图书馆　G4 · Unit 1</span><span class="spk">🔈</span></div><div class="row2"><span>weekend　周末　G6 · Unit 3</span><span class="spk">🔈</span></div>
+      </div>
+      <div class="mask"></div>
+  <div class="card" style="width:300px;height:132px;top:325px">
+    <div class="spin"><svg width="44" height="44" viewBox="0 0 44 44">
+    <circle cx="22" cy="22" r="13" fill="none" stroke="rgba(255,122,24,.20)" stroke-width="4"/>
+    <circle cx="22" cy="22" r="13" fill="none" stroke="#ff7a18" stroke-width="4" stroke-linecap="round"
+      stroke-dasharray="59.2 81.7"
+      transform="rotate(136.8 22 22)"/>
+  </svg></div>
+    <div class="t1">正在下载五上发音</div>
+    <div class="t2">63% · 下完自动播放</div>
+    <div class="bar" style="left:26px;width:248px;top:110px;height:6px">
+      <div class="fill" style="width:156.24px;height:6px"></div>
+    </div>
+  </div>
+    </div>
+  </div>
+  <div class="col"><p class="cap">下完 → 遮罩撤掉、列表恢复可点，并自动播这个词</p>
+    <div class="phone" style="width:375px;height:812px">
+      <div class="title">词典</div>
+      <div class="search">🔍&nbsp;&nbsp;搜索中文或英文</div>
+      <div class="rows">
+        <div class="row2"><span>butterfly　蝴蝶　G3 · Unit 3</span><span class="spk">🔈</span></div><div class="row2"><span>orange　橙子　G3 · Unit 3</span><span class="spk">🔈</span></div><div class="row2"><span>believe　相信　G5 · Unit 2</span><span class="spk">🔈</span></div><div class="row2"><span>dinosaur　恐龙　G4 · Unit 5</span><span class="spk">🔈</span></div><div class="row2"><span>library　图书馆　G4 · Unit 1</span><span class="spk">🔈</span></div><div class="row2"><span>weekend　周末　G6 · Unit 3</span><span class="spk">🔈</span></div>
+      </div>
+      
+    </div>
+  </div>
+</div>
+<p class="note">兜底：15 秒还没下完会自动解锁（分包转后台继续下，这次不自动播），避免弱网把孩子锁在遮罩里。<br>
+下载失败同样解锁并提示「检查网络后再点一次」；返回键在遮罩期间不可用，和解锁后一致。</p>

@@ -3,10 +3,10 @@
 > 生成方式：`node tools/grapheme/split.js && node tools/audio/gen_phoneme_list.js`  
 > 进度：已就位 **65 / 65**。
 
-当前 56 条**已用开源 TTS 合成**（`python tools/audio/gen_phoneme_audio.py`，Piper + en_US-amy-medium，按 IPA 合成而非念字母），
+当前 65 条**已用开源 TTS 合成**（`python tools/audio/gen_phoneme_audio.py`，Piper + en_US-amy-medium，按 IPA 合成而非念字母），
 规格为 44100Hz / 单声道 / MPEG-1 Layer3 / 64kbps，时长 0.27–0.47 秒，开头无静音。
 要换成真人录音：直接把同名 mp3 覆盖到 `assets/audio/phonemes/`，再重跑本脚本即可，代码不用动。
-试听全部 56 条：`node tools/gen_preview_phoneme.js` → `docs/preview-phoneme.html`。
+试听全部 65 条：`node tools/gen_preview_phoneme.js` → `docs/preview-phoneme.html`。
 
 | 块 | 出现词数 | 例词 | 建议念法 |
 | --- | --- | --- | --- |

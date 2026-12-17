@@ -1,0 +1,121 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>今日学习</title>
+<style>
+  body{margin:0;padding:20px;background:#f3f1ea;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:17px;margin:0 0 6px;font-weight:600}
+  h2{font-size:12px;margin:0 0 14px;color:#9ca3af;font-weight:400}
+  .wrap{display:flex;gap:18px;align-items:flex-start}
+  .col{width:386px}
+  .cap{font-size:11.5px;color:#6b7280;margin:0 0 6px 2px}
+  .phone{position:relative;width:375px;height:790px;background:linear-gradient(#fff7ee,#ffe9d2);
+         border-radius:20px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .phone .title{position:absolute;left:0;right:0;text-align:center;transform:translateY(-50%);
+                font:400 36px/1.1 sans-serif;color:#5a2d00}
+  .phone .title.sm2{font-size:30px}
+  .phone .subtitle{position:absolute;left:0;right:0;text-align:center;transform:translateY(-50%);
+                   font:400 15px/1.4 sans-serif;color:#8a5a2b}
+  .lab{position:absolute;left:8px;display:flex;justify-content:space-between;align-items:center;height:24px}
+  .lab span{font:400 13px/1 sans-serif;color:#a06a33}
+  .lab i{font:400 12px/1 sans-serif;color:#b99274;font-style:normal}
+  .pill{position:absolute;background:#ff7a18;border-radius:16px;border:2.5px solid rgba(255,255,255,.6);
+        color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 13px;
+        gap:6px;overflow:hidden;box-sizing:border-box}
+  .pill b{font:400 22px/1 sans-serif;white-space:nowrap}
+  .pill b.sm{font-size:14px}
+  .pill i{font:400 13px/1 sans-serif;color:rgba(255,255,255,.9);font-style:normal;white-space:nowrap}
+  .pill.u{flex-direction:column;justify-content:center;align-items:flex-start;gap:4px}
+  .pill.u .tag{font:400 12px/1 sans-serif;color:rgba(255,255,255,.8)}
+  .pill.u .nm{font-weight:400;line-height:1.1;white-space:nowrap;max-width:100%;overflow:hidden}
+  .pill.u .nm.wrap{white-space:normal;word-break:break-word}
+  .chip{position:absolute;text-align:center;font:400 13px/32px sans-serif;border-radius:9px;
+           background:rgba(255,255,255,.82);color:#a06a33;border:1.5px solid rgba(255,122,24,.38);box-sizing:border-box}
+  .chip.on{background:#ff7a18;color:#fff;border-color:#ff7a18}
+  .soft{position:absolute;background:rgba(255,255,255,.92);border:1.5px solid rgba(255,122,24,.5);
+        border-radius:12px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+  .soft b{font:400 16px/1 sans-serif;color:#c85a0c}
+  .soft i{font:400 14px/1 sans-serif;color:#a06a33;font-style:normal}
+  .card{position:absolute;background:rgba(255,255,255,.94);border-radius:18px}
+  .card .lb{position:absolute;left:18px;top:16px;font:400 14px/1 sans-serif;color:#a98261}
+  .bignum{position:absolute;left:18px;transform:translateY(-50%);font:400 40px/1 sans-serif;color:#5a2d00}
+  .bignum span{font-size:16px;color:#a06a33;margin-left:4px}
+  .r1,.r2,.r3{position:absolute;right:18px;transform:translateY(-50%);font:400 15px/1 sans-serif;color:#8a5a2b}
+  .r3{font-size:13px;color:#b99274}
+  .bar{position:absolute;border-radius:5px;background:rgba(255,150,70,.5)}
+  .bar.on{background:#ff7a18}
+  .bnum{position:absolute;width:24px;text-align:center;font:400 12px/1 sans-serif;color:#a98261}
+  .bnum.on{color:#c85a0c}
+  .wday{position:absolute;width:24px;text-align:center;font:400 12px/1 sans-serif;color:#b99274}
+  .wday.on{color:#c85a0c}
+  .sum,.sum2{position:absolute;left:0;right:0;text-align:center;font:400 14px/1 sans-serif;color:#8a5a2b}
+  .sum2{font-size:13px;color:#b99274}
+  .pill.btn{justify-content:center}
+  .back{position:absolute;display:flex;align-items:center;justify-content:center;
+        border-radius:20px;background:rgba(255,255,255,.7);border:1.5px solid rgba(160,106,51,.35);
+        color:#8a5a2b;font:400 22px/1 sans-serif}
+  .capnote{position:absolute;left:0;right:0;bottom:-18px;text-align:center;font-size:10.5px;color:#a8998a}
+</style></head><body>
+  <h1>首页「今日学习」已上移到标题下方第一块：外层只放按钮 + 一句简要信息，点开看详情</h1>
+  <h2>375×812 实测几何（navCards / todayGeom 直接读取，非手抄）· 今日学习条 44px 高，紧贴副标下方（y=112），内容底 727px / 安全区 778px</h2>
+  <div class="wrap">
+    <div class="col">
+      <p class="cap">首页 · 今天还没练：条上只写「还没开始」</p>
+      <div class="phone">
+  <div class="title" style="top:58.464px">字母拼拼</div>
+  <div class="subtitle" style="top:99.064px">找字母 · 选单元拼单词</div>
+  <div class="lab" style="top:166px;width:343px"><span>找字母</span><i>最高 0 / 0</i></div>
+  <div class="pill" style="left:16px;top:190px;width:166.5px;height:65px;"><b>字母掉落</b><i>抢点</i></div>
+  <div class="pill" style="left:192.5px;top:190px;width:166.5px;height:65px;"><b>字母点点</b><i>清屏</i></div>
+  <div class="lab" style="top:269px;width:338px"><span>拼单词</span><i>三年级上册</i></div>
+  <b class="chip on" style="left:16px;top:293px;width:52.166666666666664px;height:32px;">三上</b><b class="chip" style="left:74.16666666666666px;top:293px;width:52.166666666666664px;height:32px;">三下</b><b class="chip" style="left:132.33333333333331px;top:293px;width:52.166666666666664px;height:32px;">四上</b><b class="chip" style="left:190.5px;top:293px;width:52.166666666666664px;height:32px;">四下</b><b class="chip" style="left:248.66666666666666px;top:293px;width:52.166666666666664px;height:32px;">五上</b><b class="chip" style="left:306.8333333333333px;top:293px;width:52.166666666666664px;height:32px;">六上</b>
+  <div class="pill u" style="left:16px;top:331px;width:166.5px;height:65px;"><div class="tag">Welcome</div><div class="nm" style="font-size:18px">Welcome</div></div><div class="pill u" style="left:192.5px;top:331px;width:166.5px;height:65px;"><div class="tag">Unit 1</div><div class="nm" style="font-size:18px">Greetings</div></div><div class="pill u" style="left:16px;top:407px;width:166.5px;height:65px;"><div class="tag">Unit 2</div><div class="nm" style="font-size:18px">Colours</div></div><div class="pill u" style="left:192.5px;top:407px;width:166.5px;height:65px;"><div class="tag">Unit 3</div><div class="nm" style="font-size:15px">Numbers and<br>animals</div></div><div class="pill u" style="left:16px;top:483px;width:166.5px;height:65px;"><div class="tag">Unit 4</div><div class="nm" style="font-size:18px">School things</div></div><div class="pill u" style="left:192.5px;top:483px;width:166.5px;height:65px;"><div class="tag">Unit 5</div><div class="nm" style="font-size:17px">In the classroom</div></div><div class="pill u" style="left:16px;top:559px;width:166.5px;height:65px;"><div class="tag">Unit 6</div><div class="nm" style="font-size:18px">Family</div></div><div class="pill u" style="left:192.5px;top:559px;width:166.5px;height:65px;"><div class="tag">All</div><div class="nm" style="font-size:20px">全部单元</div></div>
+  <div class="lab" style="top:638px;width:343px"><span>查词典</span><i>共 957 词</i></div>
+  <div class="pill" style="left:16px;top:662px;width:343px;height:65px;"><b>词典</b><i>中英都能搜</i></div>
+  <div class="soft" style="left:16px;top:112px;width:343px;height:44px;"><b>今日学习</b><i>还没开始</i></div>
+  
+</div>
+    </div>
+    <div class="col">
+      <p class="cap">首页 · 今天练了 6 词、连续 3 天：一句「6 词 · 连续 3 天」</p>
+      <div class="phone">
+  <div class="title" style="top:58.464px">字母拼拼</div>
+  <div class="subtitle" style="top:99.064px">找字母 · 选单元拼单词</div>
+  <div class="lab" style="top:166px;width:343px"><span>找字母</span><i>最高 0 / 0</i></div>
+  <div class="pill" style="left:16px;top:190px;width:166.5px;height:65px;"><b>字母掉落</b><i>抢点</i></div>
+  <div class="pill" style="left:192.5px;top:190px;width:166.5px;height:65px;"><b>字母点点</b><i>清屏</i></div>
+  <div class="lab" style="top:269px;width:338px"><span>拼单词</span><i>三年级上册</i></div>
+  <b class="chip on" style="left:16px;top:293px;width:52.166666666666664px;height:32px;">三上</b><b class="chip" style="left:74.16666666666666px;top:293px;width:52.166666666666664px;height:32px;">三下</b><b class="chip" style="left:132.33333333333331px;top:293px;width:52.166666666666664px;height:32px;">四上</b><b class="chip" style="left:190.5px;top:293px;width:52.166666666666664px;height:32px;">四下</b><b class="chip" style="left:248.66666666666666px;top:293px;width:52.166666666666664px;height:32px;">五上</b><b class="chip" style="left:306.8333333333333px;top:293px;width:52.166666666666664px;height:32px;">六上</b>
+  <div class="pill u" style="left:16px;top:331px;width:166.5px;height:65px;"><div class="tag">Welcome</div><div class="nm" style="font-size:18px">Welcome</div></div><div class="pill u" style="left:192.5px;top:331px;width:166.5px;height:65px;"><div class="tag">Unit 1</div><div class="nm" style="font-size:18px">Greetings</div></div><div class="pill u" style="left:16px;top:407px;width:166.5px;height:65px;"><div class="tag">Unit 2</div><div class="nm" style="font-size:18px">Colours</div></div><div class="pill u" style="left:192.5px;top:407px;width:166.5px;height:65px;"><div class="tag">Unit 3</div><div class="nm" style="font-size:15px">Numbers and<br>animals</div></div><div class="pill u" style="left:16px;top:483px;width:166.5px;height:65px;"><div class="tag">Unit 4</div><div class="nm" style="font-size:18px">School things</div></div><div class="pill u" style="left:192.5px;top:483px;width:166.5px;height:65px;"><div class="tag">Unit 5</div><div class="nm" style="font-size:17px">In the classroom</div></div><div class="pill u" style="left:16px;top:559px;width:166.5px;height:65px;"><div class="tag">Unit 6</div><div class="nm" style="font-size:18px">Family</div></div><div class="pill u" style="left:192.5px;top:559px;width:166.5px;height:65px;"><div class="tag">All</div><div class="nm" style="font-size:20px">全部单元</div></div>
+  <div class="lab" style="top:638px;width:343px"><span>查词典</span><i>共 957 词</i></div>
+  <div class="pill" style="left:16px;top:662px;width:343px;height:65px;"><b>词典</b><i>中英都能搜</i></div>
+  <div class="soft" style="left:16px;top:112px;width:343px;height:44px;"><b>今日学习</b><i>6 词 · 连续 3 天</i></div>
+  
+</div>
+    </div>
+    <div class="col">
+      <p class="cap">点条进入：今日 / 近 7 天柱状 / 累计，底部直达错词本</p>
+      <div class="phone">
+  <div class="back" style="left:14px;top:58px;width:52px;height:40px;">‹</div>
+  <div class="title sm2" style="top:90px">学习记录</div>
+  <div class="card" style="left:16px;top:120px;width:343px;height:100px">
+    <div class="lb">今天学了</div>
+    <div class="bignum" style="top:64px">6<span>词</span></div>
+    <div class="r1" style="top:34px">答对 6 / 8</div>
+    <div class="r2" style="top:62px">连续 3 天</div>
+    <div class="r3" style="top:86px">正确率 75%</div>
+  </div>
+  <div class="card" style="left:16px;top:232px;width:343px;height:424px">
+    <div class="lb" style="top:22px">近 7 天</div>
+    <div class="bar" style="left:27.214285714285715px;top:242px;width:22px;height:150px"></div>
+  <div class="bnum" style="left:26.214285714285715px;top:222px">3</div><div class="wday" style="left:26.214285714285715px;top:396px">五</div><div class="wday" style="left:70.64285714285714px;top:396px">六</div><div class="bar" style="left:116.07142857142858px;top:142px;width:22px;height:250px"></div>
+  <div class="bnum" style="left:115.07142857142858px;top:122px">5</div><div class="wday" style="left:115.07142857142858px;top:396px">日</div><div class="bar" style="left:160.5px;top:292px;width:22px;height:100px"></div>
+  <div class="bnum" style="left:159.5px;top:272px">2</div><div class="wday" style="left:159.5px;top:396px">一</div><div class="bar" style="left:204.92857142857144px;top:42px;width:22px;height:350px"></div>
+  <div class="bnum" style="left:203.92857142857144px;top:22px">7</div><div class="wday" style="left:203.92857142857144px;top:396px">二</div><div class="bar" style="left:249.3571428571429px;top:192px;width:22px;height:200px"></div>
+  <div class="bnum" style="left:248.3571428571429px;top:172px">4</div><div class="wday" style="left:248.3571428571429px;top:396px">三</div><div class="bar on" style="left:293.7857142857143px;top:92px;width:22px;height:300px"></div>
+  <div class="bnum on" style="left:292.7857142857143px;top:72px">6</div><div class="wday on" style="left:292.7857142857143px;top:396px">四</div>
+  </div>
+  <div class="sum" style="top:682px">累计 96 次 · 答对 84 次 · 正确率 88%</div>
+  <div class="sum2" style="top:704px">还有 2 个错词待复习</div>
+  <div class="pill btn" style="left:16px;top:726px;width:343px;height:46px;"><b>查看错词本</b></div>
+</div>
+    </div>
+  </div>
+</body></html>

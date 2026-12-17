@@ -338,21 +338,23 @@ function touchWordCtx(key) {
 
 // 播放单词真实发音：优先播分包内 edge-tts 预生成的 mp3；
 // 分包未加载 / 清单未覆盖 / 播放失败时回退为逐字母拼读。
-function speakWord(word) {
+function speakWord(word, grade) {
   // 普通点读与听写序列互斥：离开听写页去点读单词时，先停掉可能还在念的序列
+  // grade：指定用哪一册的发音（词典跨册浏览时传词所属册），省略则用当前册
   stopSpeakSequence();
+  const g = grade || currentGrade;
   const f = slug(word);
-  const list = (WORD_AUDIO && WORD_AUDIO[currentGrade]) || [];
-  if (list.indexOf(f) < 0 || !readyMap[currentGrade]) {
+  const list = (WORD_AUDIO && WORD_AUDIO[g]) || [];
+  if (list.indexOf(f) < 0 || !readyMap[g]) {
     notifyFallback(word);
     announceWord(word);
     return;
   }
-  const key = currentGrade + ':' + f;
+  const key = g + ':' + f;
   try {
     let c = wordCtxMap[key];
     if (!c) {
-      c = createCtx(packageRoot(currentGrade) + f + '.mp3', (res, ctx) => {
+      c = createCtx(packageRoot(g) + f + '.mp3', (res, ctx) => {
         console.log('[audio] 单词发音所有路径均失败，回退拼读', f, res && res.errMsg);
         if (wordCtxMap[key] === ctx) {
           if (activeWordCtx === ctx) activeWordCtx = null;

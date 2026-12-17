@@ -21,10 +21,10 @@ const oldPhone = `<div class="phone old">
 
 // ===== 与 game.js 反解同一套算法 =====
 const H = 812, SAFE_BOTTOM = 34, CONTENT_BOTTOM = H - SAFE_BOTTOM;   // 778
-const Y_TOP = H * 0.152;                                            // 123.4
+const Y_TOP = H * 0.145;                                            // 123.4
 const LABEL_H = 24, CHIP_H = 32, BOTTOM_PAD = 12;
 const FIXED_H = LABEL_H + 12 + LABEL_H + CHIP_H + 8 + 12 + LABEL_H + BOTTOM_PAD;  // 148
-const UNIT_TOP = 302;      // navCards 实测：第一行单元卡 y（含标题/副标/lab/chip 之后）
+const UNIT_TOP = 291;      // navCards 实测：第一行单元卡 y（标题下直接排、按钮固定 73）
 
 function findH(rows) {
   const slots = 1 + rows + 1;
@@ -39,7 +39,7 @@ function unitGap(rows, h) {
   void avail;
   const need = CONTENT_BOTTOM - UNIT_TOP - LABEL_H - h - BOTTOM_PAD;   // 单元区可用高
   const slack = need - rows * h;
-  const gap = rows > 1 ? 10 + Math.max(0, Math.min(8, Math.floor(slack / (rows + 2)))) : 0;
+  const gap = rows > 1 ? 12 : 0;   // 固定行距 12，不再分摊富余
   return { gap, total: rows * h + (rows - 1) * gap };
 }
 
@@ -68,7 +68,7 @@ function fitName(name, inner, maxPx, minPx) {
 const CARD_W = 360, TILE_W = (CARD_W - 10) / 2, INNER_W = TILE_W - 24;
 const ucard = (tag, nm, h) => {
   if (!nm) return `<div class="pill u solo" style="height:${h}px"><div class="solo1">${tag}</div></div>`;
-  const f = fitName(nm, INNER_W, 22, 15);
+  const f = fitName(nm, INNER_W, 20, 15);
   return `<div class="pill u" style="height:${h}px"><div class="tag">${tag}</div><div class="nm" style="font-size:${f.px}px">${f.lines.join('<br>')}</div></div>`;
 };
 
@@ -106,14 +106,14 @@ const a = phone('三上', 0, [
   ['Unit 3', 'Numbers and animals'], ['Unit 4', 'School things'],
   ['Unit 5', 'In the classroom'], ['Unit 6', 'Family'],
   ['All', '全部单元']
-], 79, 15, 302);
+], 73, 12, 309);
 
 const b = phone('三下', 1, [
   ['Unit 1', 'School things'], ['Unit 2', 'My body'],
   ['Unit 3', 'Family'], ['Unit 4', 'Food'],
   ['Unit 5', 'Toys'], ['Unit 6', 'Party'],
   ['All', '全部单元']
-], 79, 15, 302);
+], 73, 12, 309);
 
 const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>首页改版</title>
 <style>

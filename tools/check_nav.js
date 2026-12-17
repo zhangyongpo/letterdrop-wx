@@ -88,7 +88,7 @@ test('首页 = 听音两卡 + 全部单元 + 当前册各单元 + 底部词典',
   dbg.goNav();
   const cards = dbg.navCards();
   const units = BOOKS[dbg.navBook()].chapters;
-  const practice = cards.filter((c) => c.key !== 'dict');
+  const practice = cards.filter((c) => c.key !== 'dict' && c.key !== 'today');
   assert.strictEqual(practice.length, 2 + units.length + 1, '应 ' + (2 + units.length + 1) + ' 张练习卡，实际 ' + practice.length);
   assert.deepStrictEqual(practice.slice(0, 2).map((c) => c.key), ['drop', 'dot']);
   assert.deepStrictEqual(practice.slice(2).map((c) => c.id), units.map((u) => u.id).concat(['all']),
@@ -96,6 +96,11 @@ test('首页 = 听音两卡 + 全部单元 + 当前册各单元 + 底部词典',
   assert.ok(practice.slice(2).every((c) => c.key === 'unit'), '后端卡片都应是单元卡');
   const dicts = cards.filter((c) => c.key === 'dict');
   assert.strictEqual(dicts.length, 1, '首页应恰有 1 个词典入口');
+  const todayBars = cards.filter((c) => c.key === 'today');
+  assert.strictEqual(todayBars.length, 1, '首页应恰有 1 个「今日学习」条');
+  assert.ok(todayBars[0].rect.y < dicts[0].rect.y, '今日学习条应在词典按钮上方');
+  assert.ok(todayBars[0].rect.y <= Math.min.apply(null, cards.map((c) => c.rect.y)) + 0.5, '今日学习条应是页面第一块（紧跟标题副标）');
+  assert.ok(todayBars[0].rect.h >= 40 && todayBars[0].rect.h <= 52, '今日学习条应为细条 40~52，实际 ' + todayBars[0].rect.h);
   const maxUnitBottom = Math.max(...practice.map((c) => c.rect.y + c.rect.h));
   assert.ok(dicts[0].rect.y >= maxUnitBottom, '词典入口应排在单元卡下方');
 });
@@ -103,7 +108,7 @@ test('首页 = 听音两卡 + 全部单元 + 当前册各单元 + 底部词典',
 test('按钮等高：找字母 / 单元 / 词典同一高度，且高度随单元行数反解', () => {
   dbg.goNav();
   const cards = dbg.navCards();
-  const hs = cards.map((c) => Math.round(c.rect.h));
+  const hs = cards.filter((c) => c.key !== 'today').map((c) => Math.round(c.rect.h));   // 今日条是浅色细条，不参与「三类按钮等高」
   assert.ok(hs.every((h) => h === hs[0]), '三类按钮应等高，实际 ' + hs.join('/'));
   assert.ok(hs[0] >= 40 && hs[0] <= 112, '按钮高应在 40~112，实际 ' + hs[0]);
   const chips = dbg.bookChips();
@@ -117,10 +122,17 @@ test('按钮等高：找字母 / 单元 / 词典同一高度，且高度随单�
   const chip = dbg.bookChips()[1];               // 三下
   dbg.tapAt(chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2);
   dbg.tapUp(chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2);
-  const h6 = dbg.navCards()[0].rect.h;
+  const h6 = dbg.navCards().filter((c) => c.key !== 'today')[0].rect.h;
   assert.ok(Math.abs(h6 - h7) <= 2, '两册都是 4 行（含全部单元），按钮高度应基本一致（' + h6 + ' vs ' + h7 + '）');
   const bottom = Math.max(...dbg.navCards().map((c) => c.rect.y + c.rect.h));
-  assert.ok(H - bottom < 50, '内容应铺到页面底部（只留安全区 + 12px），底部空白 ' + (H - bottom).toFixed(1) + 'px');
+  // 首页不再「反解按钮高度撑满到底」：按钮是固定舒适高，空白留在页面底部。
+  // 首页最底下是「今日学习」条：内容可以一直排到安全区上沿，但绝不能越界。
+  const gapBottom = H - bottom;
+  assert.ok(gapBottom >= 0 && gapBottom <= 160,
+    '底部留白应在 0~160（不越界、也不空出半屏），实际 ' + gapBottom.toFixed(1) + 'px');
+  assert.ok(bottom <= H - 34 + 0.5, '今日学习条不该越过底部安全区（CONTENT_BOTTOM = H-34），实际 bottom ' + bottom.toFixed(1));
+  const firstBtn = dbg.navCards().filter((c) => c.key !== 'today')[0];
+  assert.ok(firstBtn.rect.h <= 76, '按钮不该再被反解撑大（>76），实际 ' + firstBtn.rect.h);
 });
 
 test('卡片互不重叠、都在屏内、不压标题与副标', () => {
@@ -128,7 +140,8 @@ test('卡片互不重叠、都在屏内、不压标题与副标', () => {
   cards.forEach((c) => {
     const tag = c.id || c.key;
     assert.ok(c.rect.x >= 0 && c.rect.x + c.rect.w <= W + 0.01, tag + ' 横向出界');
-    assert.ok(c.rect.y > H * 0.14, tag + ' 压到标题或副标（y=' + c.rect.y.toFixed(1) + '）');
+    // 副标在 0.122H，今日条紧贴其下（0.138H 起），其余卡都在它下面
+    assert.ok(c.rect.y > H * 0.13, tag + ' 压到标题或副标（y=' + c.rect.y.toFixed(1) + '）');
     assert.ok(c.rect.y + c.rect.h <= H * 0.985, tag + ' 竖向出界（bottom=' + (c.rect.y + c.rect.h).toFixed(1) + '）');
     assert.ok(c.rect.w > 60 && c.rect.h >= 36, tag + ' 卡太小，点不中');
   });

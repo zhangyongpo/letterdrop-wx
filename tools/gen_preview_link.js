@@ -55,7 +55,7 @@ for (let i = 0; i < grid.length; i++) {
 // ---- 几何：与 game.js 的布局公式一致 ----
 const W = 375, H = 812;
 const padX = 16, gap = 6;
-const gridTop = Math.round(H * 0.22);
+const gridTop = Math.round(H * 0.195);
 const bottomReserve = Math.min(120, H * 0.20);
 const availW = W - padX * 2;
 const availH = Math.max(120, H - gridTop - bottomReserve - 12);
@@ -95,14 +95,14 @@ const html = `<!doctype html>
     font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
   .title{position:absolute;top:${Math.round(H * 0.09) - 14}px;left:0;width:100%;text-align:center;
     font:700 ${Math.min(30, W * 0.08)}px sans-serif;color:#5a2d00}
-  .sub{position:absolute;top:${Math.round(H * 0.145) - 9}px;left:0;width:100%;text-align:center;
+  .sub{position:absolute;top:${Math.round(H * 0.128) - 9}px;left:0;width:100%;text-align:center;
     font:${Math.min(17, W * 0.042)}px sans-serif;color:#8a5a2b}
-  .chap{position:absolute;top:${Math.round(H * 0.185) - 8}px;left:0;width:100%;text-align:center;
+  .chap{position:absolute;top:${Math.round(H * 0.163) - 8}px;left:0;width:100%;text-align:center;
     font:${chapFs.toFixed(1)}px sans-serif;color:#8a5a2b;white-space:nowrap}
   .grid{position:absolute;left:0;top:0;width:100%;height:100%}
   .cell{position:absolute;background:#fff;border:1.5px solid rgba(120,80,40,.18);
     display:flex;align-items:center;justify-content:center;
-    font:700 ${Math.min(30, cell * 0.56)}px "Andika","Segoe UI",sans-serif;color:#5a2d00;box-sizing:border-box}
+    font:${Math.min(30, cell * 0.56)}px "Andika","Segoe UI",sans-serif;color:#5a2d00;box-sizing:border-box}
   .list{position:absolute;left:16px;top:${listTop.toFixed(1)}px;width:${W - 32}px;
     display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
   .item{display:flex;align-items:center;justify-content:space-between;gap:6px;

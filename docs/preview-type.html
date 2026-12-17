@@ -1,0 +1,165 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  body{margin:0;padding:26px 30px 40px;background:#fbf6ef;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#3f2a12}
+  h1{font-size:18px;margin:0 0 6px}
+  h2{font-size:12.5px;margin:0 0 18px;font-weight:400;color:#8a6a48}
+  table{border-collapse:collapse;font-size:12.5px;background:#fff;border-radius:12px;overflow:hidden;
+        box-shadow:0 3px 14px rgba(120,70,20,.10)}
+  th{background:#fff2e2;color:#8a5a2b;font-weight:500;text-align:left;padding:8px 10px;font-size:12px}
+  td{padding:7px 10px;border-top:1px solid #f4ece2;vertical-align:middle}
+  .nm{font-weight:500;color:#5a2d00}
+  .fn{color:#a8917a;font-size:11px;font-family:ui-monospace,Consolas,monospace}
+  .barcell{width:290px}
+  .bar{display:inline-block;height:12px;border-radius:3px;vertical-align:middle;margin-right:8px}
+  .none{color:#c9b9a6}
+  .num{text-align:center;color:#5a4326;font-variant-numeric:tabular-nums}
+  .bad{color:#d84315;font-weight:600}
+  .good{color:#3f7d20;font-weight:600}
+  .cols{display:flex;gap:26px;align-items:flex-start;margin-top:26px}
+  .card{background:#fff;border-radius:14px;padding:16px 18px;box-shadow:0 3px 14px rgba(120,70,20,.10);width:430px}
+  .card h3{margin:0 0 10px;font-size:14px;color:#5a2d00}
+  .card p{margin:0 0 8px;font-size:12.5px;line-height:1.75;color:#6b4c2c}
+  .scale{display:flex;align-items:baseline;gap:10px;margin:6px 0 12px}
+  .scale .k{width:78px;font-size:11.5px;color:#a8917a}
+  .scale .v{color:#5a2d00}
+  .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:6px}
+  .warn{background:#fdece4;color:#d84315}
+  .ok{background:#eaf4e2;color:#3f7d20}
+</style>
+<h1>全局字体审计：14 个页面的标题 / 副标 / 返回键位置（375×812 实测，非拍照估）</h1>
+<h2>标题字号跨 6 档（28 ~ 48.8）· 副标跨 5 档（13 ~ 18.8）· 返回键纵坐标两套（14 与 58）· 标题纵坐标跨 40px</h2>
+
+<table>
+  <tr><th>页面</th><th>绘制函数</th><th>标题字号（条形长度即字号）</th><th>副标</th><th>返回键 y</th><th>标题 y</th></tr>
+  
+  <tr>
+    <td class="nm">首页</td>
+    <td class="fn">drawNav</td>
+    <td class="barcell"><span class="bar" style="width:143.8px;background:#e8890c"></span><b>35.6</b></td>
+    <td class="num">15.0</td>
+    <td class="num ">—</td>
+    <td class="num">59</td>
+  </tr>
+  <tr>
+    <td class="nm">选册</td>
+    <td class="fn">drawGrade</td>
+    <td class="barcell"><span class="bar" style="width:197.1px;background:#d84315"></span><b>48.8</b></td>
+    <td class="num">18.8</td>
+    <td class="num bad">14</td>
+    <td class="num">89</td>
+  </tr>
+  <tr>
+    <td class="nm">单元列表</td>
+    <td class="fn">drawChapter</td>
+    <td class="barcell"><span class="bar" style="width:197.1px;background:#d84315"></span><b>48.8</b></td>
+    <td class="num">18.8</td>
+    <td class="num bad">14</td>
+    <td class="num">81</td>
+  </tr>
+  <tr>
+    <td class="nm">模式选择</td>
+    <td class="fn">drawSpellMode</td>
+    <td class="barcell"><span class="bar" style="width:143.8px;background:#e8890c"></span><b>35.6</b></td>
+    <td class="num">—</td>
+    <td class="num bad">14</td>
+    <td class="num">97</td>
+  </tr>
+  <tr>
+    <td class="nm">字母点点·配置</td>
+    <td class="fn">drawDotConfig</td>
+    <td class="barcell"><span class="bar" style="width:128.8px;background:#c85a0c"></span><b>31.9</b></td>
+    <td class="num">18.0</td>
+    <td class="num bad">14</td>
+    <td class="num">81</td>
+  </tr>
+  <tr>
+    <td class="nm">单词拼写·配置</td>
+    <td class="fn">drawSpellConfig</td>
+    <td class="barcell"><span class="bar" style="width:128.8px;background:#c85a0c"></span><b>31.9</b></td>
+    <td class="num">18.0</td>
+    <td class="num bad">14</td>
+    <td class="num">81</td>
+  </tr>
+  <tr>
+    <td class="nm">单词列表</td>
+    <td class="fn">drawWordList</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">14.0</td>
+    <td class="num bad">14</td>
+    <td class="num">73</td>
+  </tr>
+  <tr>
+    <td class="nm">词典</td>
+    <td class="fn">drawLexicon</td>
+    <td class="barcell"><span class="bar" style="width:113.5px;background:#3f7d20"></span><b>28.1</b></td>
+    <td class="num">15.8</td>
+    <td class="num bad">14</td>
+    <td class="num">61</td>
+  </tr>
+  <tr>
+    <td class="nm">学习记录</td>
+    <td class="fn">drawToday</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">13.9</td>
+    <td class="num good">58</td>
+    <td class="num">90</td>
+  </tr>
+  <tr>
+    <td class="nm">错词本</td>
+    <td class="fn">drawProgress</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">15.0</td>
+    <td class="num good">58</td>
+    <td class="num">90</td>
+  </tr>
+  <tr>
+    <td class="nm">认读闪卡</td>
+    <td class="fn">drawFlash</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">17.0</td>
+    <td class="num bad">14</td>
+    <td class="num">69</td>
+  </tr>
+  <tr>
+    <td class="nm">单词对对碰</td>
+    <td class="fn">drawMatch</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">13.0</td>
+    <td class="num bad">14</td>
+    <td class="num">57</td>
+  </tr>
+  <tr>
+    <td class="nm">字母连连</td>
+    <td class="fn">drawLink</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">15.8</td>
+    <td class="num bad">14</td>
+    <td class="num">73</td>
+  </tr>
+  <tr>
+    <td class="nm">单词听写</td>
+    <td class="fn">drawDictation</td>
+    <td class="barcell"><span class="bar" style="width:121.2px;background:#c85a0c"></span><b>30.0</b></td>
+    <td class="num">15.8</td>
+    <td class="num bad">14</td>
+    <td class="num">73</td>
+  </tr>
+</table>
+
+<div class="cols">
+  <div class="card">
+    <h3>三个真问题</h3>
+    <p><b>1. 标题字号与层级倒挂。</b>选册 / 单元列表用 48.8，比首页 35.6 还大；再往里模式选择 35.6、配置 31.9、列表 30、词典 28.1 一路缩。同一次点击里字号忽大忽小，跳一次页"字号跳一下"。<span class="tag warn">6 档</span></p>
+    <p><b>2. 返回键有两套纵坐标。</b>12 个页面写死 <code>y=14</code>，只有学习记录 / 错词本用 <code>14 + SAFE_TOP</code>。刘海机上前者会贴到状态栏里。<span class="tag warn">隐患</span></p>
+    <p><b>3. 标题纵坐标跨 40px。</b>从 56.8（对对碰）到 97.4（模式选择），加上详情页的 90，来回切页标题上下跳。</p>
+  </div>
+  <div class="card">
+    <h3>建议：收敛成 4 级字阶（375 基准）</h3>
+    <div class="scale"><span class="k">T1 页面标题</span><span class="v" style="font-size:32px">32</span></div>
+    <div class="scale"><span class="k">T2 副标题</span><span class="v" style="font-size:15px">15</span></div>
+    <div class="scale"><span class="k">T3 区块标签</span><span class="v" style="font-size:13px">13</span></div>
+    <div class="scale"><span class="k">T4 辅助说明</span><span class="v" style="font-size:12px">12</span></div>
+    <p>全部按 <code>min(基准, W×系数)</code> 写，窄屏等比缩，不再有 14px 与 18.8px 并存的局面。</p>
+    <p>标题统一落在 <code>SAFE_TOP + 46</code>、副标 <code>SAFE_TOP + 78</code>、返回键 <code>14 + SAFE_TOP</code>——<span class="tag ok">切页不跳</span><span class="tag ok">刘海安全</span></p>
+  </div>
+</div>
