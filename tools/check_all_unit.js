@@ -67,15 +67,16 @@ const tapRect = (r) => tap(r.x + r.w * 0.35, r.y + r.h / 2);
 
 dbg.goNav();
 
-test('最后一张单元卡是「全部单元」', () => {
+test('末两张单元卡是「全部单元」「听音辨音」', () => {
   const units = dbg.navCards().filter((c) => c.key === 'unit');
-  assert.strictEqual(units[units.length - 1].id, 'all', '末张应是 all');
-  assert.strictEqual(units.length, BOOK.chapters.length + 1, '单元卡数 = 章节数 + 1');
+  assert.strictEqual(units[units.length - 2].id, 'all', '倒数第二张应是 all');
+  assert.strictEqual(units[units.length - 1].id, '__minpair', '末张应是听音辨音');
+  assert.strictEqual(units.length, BOOK.chapters.length + 2, '单元卡数 = 章节数 + 2');
 });
 
 test('点「全部单元」进模式页，当前章节是 all', () => {
   const units = dbg.navCards().filter((c) => c.key === 'unit');
-  tapRect(units[units.length - 1].rect);
+  tapRect(units.find((u) => u.id === 'all').rect);
   assert.strictEqual(dbg.state(), 'spellMode', '应进模式选择页');
   assert.strictEqual(dbg.spellChapter(), 'all');
 });
@@ -86,7 +87,7 @@ test('八种模式都能从「全部单元」进，不抛错', () => {
   const expect = { spell: 'spellConfig', sight: 'spellConfig', dict: 'dictation', words: 'wordList', match: 'match', link: 'link', progress: 'progress', flash: 'flash' };
   dbg.spellModeCards().forEach((c) => {
     dbg.goNav();
-    tapRect((function(){const u=dbg.navCards().filter((x) => x.key === 'unit');return u[u.length-1].rect;})());   // 全部单元
+    tapRect(dbg.navCards().filter((x) => x.key === 'unit').find((u) => u.id === 'all').rect);   // 全部单元
     const card = dbg.spellModeCards().find((x) => x.mode === c.mode);
     tapRect(card.rect);
     assert.strictEqual(dbg.state(), expect[c.mode], c.mode + ' 应进 ' + expect[c.mode]);

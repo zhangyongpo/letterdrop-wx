@@ -89,10 +89,10 @@ test('首页 = 听音两卡 + 全部单元 + 当前册各单元 + 底部词典',
   const cards = dbg.navCards();
   const units = BOOKS[dbg.navBook()].chapters;
   const practice = cards.filter((c) => c.key !== 'dict' && c.key !== 'today');
-  assert.strictEqual(practice.length, 2 + units.length + 1, '应 ' + (2 + units.length + 1) + ' 张练习卡，实际 ' + practice.length);
+  assert.strictEqual(practice.length, 2 + units.length + 2, '应 ' + (2 + units.length + 2) + ' 张练习卡（含全部单元+听音辨音），实际 ' + practice.length);
   assert.deepStrictEqual(practice.slice(0, 2).map((c) => c.key), ['drop', 'dot']);
-  assert.deepStrictEqual(practice.slice(2).map((c) => c.id), units.map((u) => u.id).concat(['all']),
-    '单元顺序 = 册数据顺序 + 全部单元（最后一张）');
+  assert.deepStrictEqual(practice.slice(2).map((c) => c.id), units.map((u) => u.id).concat(['all', '__minpair']),
+    '单元顺序 = 册数据顺序 + 全部单元 + 听音辨音（末两张）');
   assert.ok(practice.slice(2).every((c) => c.key === 'unit'), '后端卡片都应是单元卡');
   const dicts = cards.filter((c) => c.key === 'dict');
   assert.strictEqual(dicts.length, 1, '首页应恰有 1 个词典入口');
@@ -175,8 +175,8 @@ test('点 chip 只切册不跳页，单元卡换成该册的单元', () => {
   assert.strictEqual(dbg.state(), 'nav', '点 chip 不应跳页，实际 ' + dbg.state());
   assert.strictEqual(dbg.navBook(), target.id, '册次应切到 ' + target.id);
   const units = dbg.navCards().filter((c) => c.key === 'unit');
-  assert.deepStrictEqual(units.map((c) => c.id), BOOKS[target.id].chapters.map((u) => u.id).concat(['all']),
-    '单元卡应换成新册的单元（末张是全部单元）');
+  assert.deepStrictEqual(units.map((c) => c.id), BOOKS[target.id].chapters.map((u) => u.id).concat(['all', '__minpair']),
+    '单元卡应换成新册的单元（末两张是全部单元、听音辨音）');
   assert.strictEqual(store.letterdrop_book, target.id, '切册应写进本地存储，下次进来还是这本');
 });
 

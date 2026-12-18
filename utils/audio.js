@@ -13,10 +13,12 @@ const { CN_AUDIO } = require('../data/cn_audio');
 const { slug, packageRoot, cnPackageRoot } = require('../data/book_index');
 const adapter = require('../platform/adapter');
 const phoneme = require('./phoneme');
+const settings = require('./settings');
 
 const ctxMap = {};
 
-// 逐字母拼读时，相邻两个字母之间的停顿（毫秒）。调小=更紧凑，调大=更清晰。
+// 逐字母拼读时，相邻两个字母之间的停顿（毫秒）。
+// 默认值改由家长设置收口（settings.gapMs()），标准档 = 120ms，与升级前一致。
 const LETTER_SPELL_GAP_MS = 120;
 
 // 当前正在播放的单词音频：快速连点不同卡片时先停上一条，避免多个发音叠在一起
@@ -36,6 +38,10 @@ function createCtx(pkgPath, onFinalError) {
   let idx = 0;
   c.src = candidates[0];
   c.obeyMuteSwitch = false; // 静音模式下也播报，方便孩子使用
+  // 家长设置：音量与语速。标准档仍是音量 1 / 语速 1，与升级前一致。
+  // playbackRate 在个别老基础库缺失，赋值失败时静默忽略，不影响播放。
+  try { c.volume = settings.volume(); } catch (e) {}
+  try { c.playbackRate = settings.rate(); } catch (e) {}
   c.onError((res) => {
     console.log('[audio] 路径加载失败', candidates[idx], res && (res.errMsg || res.errCode));
     idx += 1;
@@ -115,7 +121,7 @@ function announceWord(word, gapMs, onDone, onStep) {
     activeWordCtx = null;
   }
   const letters = String(word).toLowerCase().replace(/[^a-z]/g, '').split('');
-  const gap = typeof gapMs === 'number' ? gapMs : LETTER_SPELL_GAP_MS;
+  const gap = typeof gapMs === 'number' ? gapMs : settings.gapMs();
   let i = 0;
   const step = (idx) => {
     if (typeof onStep !== 'function') return;
@@ -384,6 +390,20 @@ function speakWord(word, grade) {
   }
 }
 
+// 家长设置变更后调用：把新的音量/语速应用到所有已缓存的音频实例，
+// 让设置页切档后立刻生效，不必等实例重建。新建的实例在 createCtx 里已读取设置。
+function applyAudioSettings() {
+  const v = settings.volume();
+  const r = settings.rate();
+  const apply = (c) => {
+    if (!c) return;
+    try { c.volume = v; } catch (e) {}
+    try { c.playbackRate = r; } catch (e) {}
+  };
+  Object.keys(ctxMap).forEach((k) => apply(ctxMap[k]));
+  Object.keys(wordCtxMap).forEach((k) => apply(wordCtxMap[k]));
+}
+
 // 一次性停掉所有在途声音：切后台 / 退出游戏时调用。
 // 包括：字母两遍播报、逐字母拼读链、听写发音序列、单词与字母的缓存实例。
 // 只停不删字母实例（最多 26 个，重建成本高）；单词实例直接销毁并清空缓存，
@@ -440,7 +460,7 @@ function speakChunks(word, gapMs, onDone) {
 
 module.exports = {
   speakLetter, announceLetter, announceWord, speakWord, unlockAudio,
-  speakSequence, speakChunks, stopSpeakSequence, stopAllAudio,
+  speakSequence, speakChunks, stopSpeakSequence, stopAllAudio, applyAudioSettings,
   setFallbackNotifier,
   setGrade, getGrade, isGradeReady, loadGradeAudio
 };

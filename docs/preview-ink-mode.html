@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>配色模式三档 · 黑白墨水屏</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1150px; background: #fbfaf8; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #33291f; padding: 26px 30px 34px; }
+  h1 { font-size: 20px; font-weight: 600; }
+  .lede { font-size: 12.5px; color: #7a6a58; margin-top: 6px; line-height: 1.8; }
+  .cols { display: flex; gap: 24px; margin-top: 16px; align-items: flex-start; }
+  .col { width: 348px; }
+  .mh { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .mh small { font-weight: 400; color: #8a7a68; font-size: 11.5px; }
+  .phone { width: 330px; border-radius: 20px; padding: 16px 14px 18px; margin-top: 6px; min-height: 300px;
+           background: linear-gradient(180deg, #fff3e0, #ffe0b2); }
+  .t1 { font-size: 25px; color: #5a2d00; letter-spacing: .5px; }
+  .t2 { font-size: 11px; color: #8a5a2b; margin-top: 3px; }
+  .today { margin-top: 12px; border-radius: 14px; padding: 9px 11px; background: rgba(255,255,255,.98); }
+  .today .a { font-size: 10.5px; color: #b99274; }
+  .today .b { font-size: 15px; color: #c85a0c; margin-top: 2px; }
+  .chips { display: flex; gap: 6px; margin-top: 11px; }
+  .chip { flex: 1; height: 29px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .cell { height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; }
+  .cell.solid { background: #ff7a18; color: #fff; }
+  .cell.lite { background: #fff; color: #5a2d00; border: 2px solid rgba(255,122,24,.45); }
+  .sub { font-size: 11px; color: #8a5a2b; margin-top: 6px; }
+  .card { border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,.95); margin-top: 10px; }
+  .card .w { font-size: 17px; color: #5a2d00; }
+  .card .cn { font-size: 11px; color: #a06a33; margin-top: 2px; }
+  .ok { font-size: 11.5px; color: #2e7d32; margin-top: 8px; }
+  .bad { font-size: 11.5px; color: #c0392b; margin-top: 4px; }
+  .pill { height: 30px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; background: #ff7a18; color: #fff; margin-top: 10px; }
+  .pill.ghost { background: rgba(255,255,255,.95); color: #8a5a2b; border: 2px solid rgba(120,80,40,.35); }
+  .ladder { display: flex; gap: 5px; margin-top: 10px; }
+  .ladder i { flex: 1; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 10.5px; color: #fff; font-style: normal; }
+  .note { margin-top: 18px; background: #fff; border: 1px solid #eee6dc; border-radius: 12px; padding: 14px 18px; font-size: 12px; line-height: 1.95; color: #6b5b4a; }
+  .note b { color: #33291f; }
+  .note code { background: #f5f1ec; border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 11.5px; }
+  th, td { border: 1px solid #eae2d8; padding: 4px 9px; text-align: left; }
+  th { background: #f7f3ee; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>配色模式：关 / 豆沙绿护眼 / 黑白墨水屏</h1>
+<div class="lede">黑白模式不动布局、不动对比关系，只把颜色按感知亮度压成灰阶 —— 相当于把整屏当纸张印出来。左侧原色，中间护眼（只换背景与底板色），右侧黑白（背景纸灰 + 全部颜色转灰）。</div>
+
+<div class="cols">
+  <div class="col">
+    <div class="mh">关 <small>默认暖橙</small></div>
+    <div class="phone" data-mode="off">
+      <div class="t1">字母拼拼</div>
+      <div class="t2">Join In 英语 · 三~六年级</div>
+      <div class="today" data-surf><div class="a">今日学习 · 12 月 18 日</div><div class="b">18 词 · 4 新 · 87% 正确</div></div>
+      <div class="chips">
+        <div class="chip" style="background:#ff7a18;color:#fff">三年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">四年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">五年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">六年级</div>
+      </div>
+      <div class="grid">
+        <div class="cell solid">拼单词</div><div class="cell solid">找字母</div>
+        <div class="cell solid">字母点点</div><div class="cell solid">单词对对碰</div>
+        <div class="cell solid">字母连连</div><div class="cell lite">整体认读</div>
+        <div class="cell solid">查词典</div><div class="cell solid">错题本</div>
+      </div>
+      <div class="ladder">
+        <i style="background:#ff7c1f">Aa</i><i style="background:#e93535">Bb</i><i style="background:#2a99f4">Cc</i><i style="background:#64b969">Dd</i><i style="background:#b45ac4">Ee</i><i style="background:#ffc71f">Ff</i><i style="background:#3fccde">Gg</i><i style="background:#eb3370">Hh</i>
+      </div>
+    </div>
+    <div class="phone" data-mode="off">
+      <div class="t1" style="font-size:21px">Unit 1 <span style="font-size:12px;color:#a06a33">Greetings</span></div>
+      <div class="card" data-surf><div class="w">butterfly</div><div class="cn">蝴蝶 · 三年级上</div></div>
+      <div class="ok">拼对啦！+1 词</div>
+      <div class="bad">再看一眼：butter·fly 两拍</div>
+      <div class="pill">听发音</div>
+      <div class="pill ghost" data-surf>看中文</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="mh">护眼 <small>豆沙绿底，卡片暖绿白</small></div>
+    <div class="phone" data-mode="eye">
+      <div class="t1">字母拼拼</div>
+      <div class="t2">Join In 英语 · 三~六年级</div>
+      <div class="today" data-surf><div class="a">今日学习 · 12 月 18 日</div><div class="b">18 词 · 4 新 · 87% 正确</div></div>
+      <div class="chips">
+        <div class="chip" style="background:#ff7a18;color:#fff">三年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">四年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">五年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">六年级</div>
+      </div>
+      <div class="grid">
+        <div class="cell solid">拼单词</div><div class="cell solid">找字母</div>
+        <div class="cell solid">字母点点</div><div class="cell solid">单词对对碰</div>
+        <div class="cell solid">字母连连</div><div class="cell lite">整体认读</div>
+        <div class="cell solid">查词典</div><div class="cell solid">错题本</div>
+      </div>
+      <div class="ladder">
+        <i style="background:#ff7c1f">Aa</i><i style="background:#e93535">Bb</i><i style="background:#2a99f4">Cc</i><i style="background:#64b969">Dd</i><i style="background:#b45ac4">Ee</i><i style="background:#ffc71f">Ff</i><i style="background:#3fccde">Gg</i><i style="background:#eb3370">Hh</i>
+      </div>
+    </div>
+    <div class="phone" data-mode="eye">
+      <div class="t1" style="font-size:21px">Unit 1 <span style="font-size:12px;color:#a06a33">Greetings</span></div>
+      <div class="card" data-surf><div class="w">butterfly</div><div class="cn">蝴蝶 · 三年级上</div></div>
+      <div class="ok">拼对啦！+1 词</div>
+      <div class="bad">再看一眼：butter·fly 两拍</div>
+      <div class="pill">听发音</div>
+      <div class="pill ghost" data-surf>看中文</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="mh">黑白 <small>墨水屏，纸灰底 + 全灰阶</small></div>
+    <div class="phone" data-mode="ink">
+      <div class="t1">字母拼拼</div>
+      <div class="t2">Join In 英语 · 三~六年级</div>
+      <div class="today" data-surf><div class="a">今日学习 · 12 月 18 日</div><div class="b">18 词 · 4 新 · 87% 正确</div></div>
+      <div class="chips">
+        <div class="chip" style="background:#ff7a18;color:#fff">三年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">四年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">五年级</div>
+        <div class="chip" data-surf style="background:rgba(255,255,255,.82);color:#8a5a2b">六年级</div>
+      </div>
+      <div class="grid">
+        <div class="cell solid">拼单词</div><div class="cell solid">找字母</div>
+        <div class="cell solid">字母点点</div><div class="cell solid">单词对对碰</div>
+        <div class="cell solid">字母连连</div><div class="cell lite">整体认读</div>
+        <div class="cell solid">查词典</div><div class="cell solid">错题本</div>
+      </div>
+      <div class="ladder">
+        <i style="background:#ff7c1f">Aa</i><i style="background:#e93535">Bb</i><i style="background:#2a99f4">Cc</i><i style="background:#64b969">Dd</i><i style="background:#b45ac4">Ee</i><i style="background:#ffc71f">Ff</i><i style="background:#3fccde">Gg</i><i style="background:#eb3370">Hh</i>
+      </div>
+    </div>
+    <div class="phone" data-mode="ink">
+      <div class="t1" style="font-size:21px">Unit 1 <span style="font-size:12px;color:#a06a33">Greetings</span></div>
+      <div class="card" data-surf><div class="w">butterfly</div><div class="cn">蝴蝶 · 三年级上</div></div>
+      <div class="ok">拼对啦！+1 词</div>
+      <div class="bad">再看一眼：butter·fly 两拍</div>
+      <div class="pill">听发音</div>
+      <div class="pill ghost" data-surf>看中文</div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>怎么做的</b>：微信小游戏画布没有 CSS filter，逐像素灰度每帧几十万像素跑不动。所以走<b>颜色层灰度</b> —— 所有 <code>ctx.fillStyle / strokeStyle / shadowColor</code> 赋值统一过 <code>tone(color)</code>：
+  <code>g = 18 + (0.299r + 0.587g + 0.114b) × 0.878</code>，纯白落到 242（纸白）、纯黑落到 18（纸墨），保留原 alpha。关闭时函数直接原样返回，零开销；结果进缓存。
+  <table>
+    <tr><th>原色</th><th>角色</th><th>亮度 l</th><th>黑白后</th></tr>
+    <tr><td>#ff7a18</td><td>主橙（按钮 / 单元卡）</td><td>150.5</td><td>#969696</td></tr>
+    <tr><td>#5a2d00</td><td>标题棕</td><td>53.3</td><td>#414141</td></tr>
+    <tr><td>#2e7d32</td><td>正确绿</td><td>92.9</td><td>#646464</td></tr>
+    <tr><td>#c0392b</td><td>错误红</td><td>95.8</td><td>#666666</td></tr>
+    <tr><td>#ffffff</td><td>卡片白</td><td>255</td><td>#f2f2f2</td></tr>
+  </table>
+  灰阶只压明度、不压对比：白字仍在橙卡上（黑底白字改成深灰底浅灰字，对比反而比原来更清晰）。字母盘 8 色本来就统一了明度，转灰后几乎是同一个灰 —— 黑白模式下靠位置和字母形状区分，不靠颜色，这是预期行为。
+</div>
+
+<script>
+  function toneOf(rgbStr) {
+    const m = /rgba?\(([^)]+)\)/.exec(rgbStr);
+    if (!m) return null;
+    const p = m[1].split(',').map((x) => parseFloat(x));
+    const a = p.length > 3 ? p[3] : 1;
+    const l = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+    const g = Math.max(0, Math.min(255, Math.round(18 + l * 0.878)));
+    return { g: g, a: a, str: a < 1 ? 'rgba(' + g + ',' + g + ',' + g + ',' + a + ')' : 'rgb(' + g + ',' + g + ',' + g + ')' };
+  }
+  document.querySelectorAll('.phone').forEach((ph) => {
+    const mode = ph.dataset.mode;
+    if (mode === 'eye') ph.style.background = 'linear-gradient(180deg, #e2eed9, #c7ddbb)';
+    if (mode === 'ink') { ph.style.background = 'linear-gradient(180deg, #ecebe8, #d7d5d0)'; ph.style.filter = 'grayscale(1)'; }
+    const all = [ph].concat([...ph.querySelectorAll('*')]);
+    all.forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (mode === 'eye' && el.dataset.surf !== undefined && cs.backgroundColor.indexOf('255, 255, 255') >= 0) {
+        const t = toneOf(cs.backgroundColor);
+        el.style.backgroundColor = 'rgba(237,244,230,' + t.a + ')';
+      }
+      if (mode === 'ink') {
+        ['color', 'backgroundColor', 'borderTopColor', 'borderLeftColor'].forEach((prop) => {
+          const v = cs[prop];
+          if (!v || v === 'rgba(0, 0, 0, 0)') return;
+          const t = toneOf(v);
+          if (t) el.style[prop] = t.str;
+        });
+      }
+    });
+  });
+</script>
+</body>
+</html>

@@ -19,13 +19,15 @@ const {
 } = require('./config/gameConfig');
 const {
   announceLetter, announceWord, speakWord, unlockAudio,
-  speakSequence, stopSpeakSequence, stopAllAudio, setFallbackNotifier,
+  speakSequence, stopSpeakSequence, stopAllAudio, applyAudioSettings, setFallbackNotifier,
   setGrade, isGradeReady, loadGradeAudio
 } = require('./utils/audio');
 const adapter = require('./platform/adapter');
 const { buildPath: linkBuildPath } = require('./utils/link');
 const { buildDictParts, wrapIndex } = require('./utils/dictation');
 const progress = require('./utils/progress');
+const settings = require('./utils/settings');
+const MIN_PAIRS = require('./data/minimal_pairs');   // 最小对立对清单（离线生成，按册次分组）
 
 // 英文印刷体（Andika，SIL 出品，OFL 开源可商用），专为初学者识字设计，字母形态清晰规范，
 // 小写 a/g 为课本标准双体结构，最贴近小学英语书写印刷体。用于拼单词页。
@@ -58,7 +60,8 @@ function setCurrentGrade(id) {
 }
 
 // 字母徽标配色（彩色圆角方块，白字）
-const LETTER_COLORS = ['#ff7a18', '#ff5252', '#42a5f5', '#66bb6a', '#ab47bc', '#ffca28', '#26c6da', '#ec407a'];
+// 字母色盘：8 个色相，统一在同一明度（HSL l≈56%），避免有的刺眼有的发闷
+const LETTER_COLORS = ['#ff7c1f', '#e93535', '#2a99f4', '#64b969', '#b45ac4', '#ffc71f', '#3fccde', '#eb3370'];
 
 // iOS 音频会话解锁标记：首次用户触摸时激活，确保后续异步报音（字母掉落/拼词）在 iOS 出声
 let touchUnlocked = false;
@@ -187,17 +190,113 @@ canvas.width = W * dpr;
 canvas.height = H * dpr;
 ctx.scale(dpr, dpr);
 
-// 背景渐变（一次性创建）
-const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-bgGrad.addColorStop(0, '#fff3e0');
-bgGrad.addColorStop(1, '#ffe0b2');
+// 背景渐变：每次切换配色模式都重建渐变对象。Canvas 的 addColorStop 是「追加」而非覆盖，
+// 在同一个渐变上重复 addColorStop 同一偏移不会替换旧颜色（旧颜色仍生效），所以不能原地改色。
+let bgGrad = null;
+function applyEyeCare() {
+  bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  if (settings.ink()) {
+    // 黑白（墨水屏）：整屏一个纸色，不做渐变——真墨水屏底色是均匀的，出现渐变就露馅
+    bgGrad.addColorStop(0, '#cdcac2');
+    bgGrad.addColorStop(1, '#cdcac2');
+  } else if (settings.eyeCare()) {
+    // 护眼：低饱和豆沙绿，长时间看更柔和
+    bgGrad.addColorStop(0, '#e2eed9');
+    bgGrad.addColorStop(1, '#c7ddbb');
+  } else {
+    bgGrad.addColorStop(0, '#fff3e0');
+    bgGrad.addColorStop(1, '#ffe0b2');
+  }
+}
+applyEyeCare();
 
+// 灰阶：把任意颜色按感知亮度压成墨水屏灰阶（黑白模式）。非黑白模式原样返回。
+// 所有 ctx.fillStyle / strokeStyle / shadowColor 都经过这里，所以整屏（含渐变以外的色块、
+// 文字、描边、图表）统一变成灰阶，而不是只换背景留一堆彩色卡。
+//   映射：g = 36 + l * 0.714 → 纯白压到 218（纸白），纯黑抬到 36（纸墨）。
+//   范围刻意比屏幕窄：真墨水屏对比只有 5:1 左右，压到 218/36 才不刺眼，
+//   配合 inkCard/inkText 的排版语义，灰阶不会出现「中灰糊成一片」。
+const TONE_BASE = 36, TONE_K = 0.714;
+const _toneCache = {};
+function tone(color) {
+  if (!settings.ink()) return color;
+  if (typeof color !== 'string') return color;          // CanvasGradient / Pattern 原样放过
+  const hit = _toneCache[color];
+  if (hit) return hit;
+  let out = color;
+  const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(color);
+  const r = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(color);
+  let rr, gg, bb, aa;
+  if (m) {
+    let h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    rr = parseInt(h.slice(0, 2), 16); gg = parseInt(h.slice(2, 4), 16); bb = parseInt(h.slice(4, 6), 16);
+    aa = 1;
+  } else if (r) {
+    rr = parseFloat(r[1]); gg = parseFloat(r[2]); bb = parseFloat(r[3]);
+    aa = r[4] == null ? 1 : parseFloat(r[4]);
+  } else {
+    // 'white' / 'transparent' / hsl() 之类：不认识的交给浏览器，原样返回
+    _toneCache[color] = color;
+    return color;
+  }
+  const l = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+  const g = Math.max(0, Math.min(255, Math.round(TONE_BASE + l * TONE_K)));
+  // 三通道各偏一点（R+3 / G+1 / B-4）：纯中性灰在屏幕上偏冷、发「金属灰」，
+  // 轻微纸色偏移才有墨水屏那种暖白纸的观感；偏移量固定，所以仍是一条灰阶，不会串色。
+  const cr = Math.max(0, Math.min(255, g + 3));
+  const cg = Math.max(0, Math.min(255, g + 1));
+  const cb = Math.max(0, Math.min(255, g - 4));
+  out = aa >= 1 ? 'rgb(' + cr + ',' + cg + ',' + cb + ')' : 'rgba(' + cr + ',' + cg + ',' + cb + ',' + aa + ')';
+  _toneCache[color] = out;
+  return out;
+}
+
+// ── 黑白（墨水屏）的「排版语义」─────────────────────────────────────
+// 真墨水屏上，实心色块并不印成深灰色块，而是「纸白底 + 墨线框 + 墨字」；
+// 只有关键操作才反白（墨块 + 纸白字）。屏幕上模拟这个观感，光把橙转成中灰是做不到的，
+// 所以黑白模式下这几类角色换成固定的纸/墨两色，再交给 tone() 落成灰阶：
+//   纸 → '#ffffff' → 218，墨 → '#000000' → 36
+// 关闭 / 护眼时这些函数一律原样返回入参，绘制结果与改造前逐像素一致。
+function inkCard(color) { return settings.ink() ? '#ffffff' : color; }        // 块底（纸白）
+function inkText(color) { return settings.ink() ? '#000000' : color; }        // 块上主字（墨）
+function inkSub(color) { return settings.ink() ? 'rgba(0,0,0,0.72)' : color; } // 块上次字
+function inkTrack(color) { return settings.ink() ? 'rgba(0,0,0,0.16)' : color; } // 块内轨道 / 底纹
+function inkKey(color) { return settings.ink() ? '#000000' : color; }         // 关键操作块（反白）
+function inkKeyText(color) { return settings.ink() ? '#ffffff' : color; }     // 反白块上的字
+function inkLineWidth(w) { return settings.ink() ? Math.max(1.2, w * 0.55) : w; } // 纸上的线要细
+// 页面主标题：纸上标题就是最黑那一档，而深棕 #5a2d00 转灰只落在 74，和正文 107 只差 33 级，
+// 版面主次全靠字号硬撑。黑白模式把标题直接压到墨黑，正文保持原灰阶。
+function inkTitle(color) { return settings.ink() ? '#000000' : color; }
+
+// 表面色：所有「白底板」（卡片 / 行 / 浮层 / 按钮底）统一走 surface()，
+// 护眼模式下换成暖绿白，避免只换背景、内容区还是一片纯白（那样绿底白卡反而更刺眼）。
+// 黑白模式交给 tone() 统一转灰阶，这里仍返回白，保持单一职责。
+// 三档：0.98 浮层与输入栏 / 0.95 内容卡与按钮 / 0.82 小控件（chip、返回键、轻条）
+const SURFACE_NORMAL = [255, 255, 255];
+const SURFACE_EYE = [237, 244, 230];
+const SURFACE_ALPHA = { lg: 0.98, md: 0.95, sm: 0.82 };
+const _surfaceCache = {};
+function surface(level) {
+  const a = typeof level === 'number' ? level : (SURFACE_ALPHA[level] || SURFACE_ALPHA.md);
+  const eye = settings.eyeCare();
+  const k = (eye ? 'e' : 'n') + a;
+  let v = _surfaceCache[k];
+  if (!v) {
+    const c = eye ? SURFACE_EYE : SURFACE_NORMAL;
+    v = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+    _surfaceCache[k] = v;
+  }
+  return v;
+}
 // ---- 游戏状态 ----
 // state: 'nav' | 'playing' | 'dotMode' | 'gameover' | 'confirmExit'
 //         | 'grade' | 'loading' | 'loadFail' | 'chapter' | 'spellMode'
 //         | 'spellConfig' | 'spell' | 'wordList' | 'match' | 'link' | 'dictation'
-//         | 'dotConfig' | 'progress'
+//         | 'dotConfig' | 'progress' | 'settings' | 'minpair'
 //   progress    —— 错词本 + 学习统计（错词复习 / 清除记录）
+//   settings    —— 家长设置（音量 / 语速 / 拼读节奏 / 护眼 / 恢复默认）
+//   minpair     —— 听音辨音：最小对立对（两词只差一个音素），2 选 1 听音辨词
 //   nav         —— 首页：三张卡直达（字母掉落 / 字母点点 / 拼单词），原「找字母」二级页已合并
 //   playing     —— 找字母·字母掉落 游戏中
 //   dotConfig   —— 字母点点二级页（选择单局用时：30 / 60 / 90 / 120 秒）
@@ -220,7 +319,19 @@ let appHidden = false;
 // 就先补画一帧再判定命中，避免点到上一页残留的按钮区域。
 let layoutState = null;
 let best = adapter.getStorageSync('letterdrop_best') || 0;
+// 上一局得分（两种玩法分开存），结算页用来显示「比上次 ±N」的进步
+let lastDropScore = Number(adapter.getStorageSync('letterdrop_last') || 0);
+let lastDotScore = Number(adapter.getStorageSync('letterdot_last') || 0);
 let score = 0;
+// 本局统计：开始时间、命中数、失误数（点错 + 漏掉），用于结算页正确率/用时
+let sessionStartMs = 0;
+let sessionHits = 0;
+let sessionMisses = 0;
+let sessionPrevScore = 0;   // 进入本局时的「上次得分」，用于结算页算进步（本局已结束也能对比）
+let sessionRecorded = false; // 本局是否已写入学习记录（防 endGame 重复调用重复计数）
+// 学习时长累计：只在真实练习页面计时，每 15 秒落盘一次，离开练习页/切后台时把零头也记上
+let learnLastMs = 0;
+let learnAccMs = 0;
 let lives = MAX_LIVES;
 let groupLevel = 1;
 let groupsPlayed = 0;
@@ -245,6 +356,13 @@ let navBookScrollX = 0;          // 册次 chip 行的横向滚动偏移（窄�
 let navChipRowRect = null;       // chip 行可视区，供拖动判定
 let navChipMaxScroll = 0;        // chip 行最大可滚距离，0 表示一屏放得下
 let navChipDrag = null;          // {x0, scroll0, moved, id}：从 chip 行起手的拖动/点击
+let navScrollY = 0;              // 首页整页纵向滚动偏移
+let navMaxScrollY = 0;           // 首页最大可滚距离（内容超过一屏才有）
+let navTouchStartY = null;       // 首页整页滑动的起手 Y
+let navScrollStartY = 0;         // 起手时的 navScrollY，拖动时据此算新偏移
+let navTouchMoved = false;       // 首页是否发生了纵向滑动（防止滑动误触卡片）
+let navPendingCard = null;       // 首页按下时命中的卡，抬手且未滑动才执行
+let navPendingMinPair = false;   // 点辨音入口但该册发音未下载：下完自动进辨音页
 
 // ---- 查词典（dict）页状态 ----
 // 全量词条（六册 × 全部单元）扁平表，首次进词典页时构建一次，之后复用。
@@ -492,7 +610,7 @@ function drawLexDownload() {
   const pct = d.pct || 0;
 
   // 遮罩：压暗整页，明确「现在别动」
-  ctx.fillStyle = 'rgba(58,32,8,0.34)';
+  ctx.fillStyle = tone('rgba(58,32,8,0.34)');
   ctx.fillRect(0, 0, W, H);
 
   const w = Math.min(300, W - 56);
@@ -503,10 +621,10 @@ function drawLexDownload() {
 
   // 卡片
   ctx.save();
-  ctx.shadowColor = 'rgba(40,20,0,0.28)';
+  ctx.shadowColor = tone('rgba(40,20,0,0.28)');
   ctx.shadowBlur = 22;
   ctx.shadowOffsetY = 8;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, x, y, w, h, r);
   ctx.fill();
   ctx.restore();
@@ -517,11 +635,11 @@ function drawLexDownload() {
   const ang = (t % 900) / 900 * Math.PI * 2;
   ctx.lineCap = 'round';
   ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(255,122,24,0.20)';
+  ctx.strokeStyle = tone('rgba(255,122,24,0.18)');
   ctx.beginPath();
   ctx.arc(cx, cy, 13, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = '#ff7a18';
+  ctx.strokeStyle = tone('#ff7a18');
   ctx.beginPath();
   ctx.arc(cx, cy, 13, ang, ang + Math.PI * 1.45);
   ctx.stroke();
@@ -530,20 +648,20 @@ function drawLexDownload() {
   // 文案两行：正在下载 + 册名 / 百分比
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.font = '15px sans-serif';
   ctx.fillText('正在下载' + d.name + '发音', W / 2, y + 74);
-  ctx.fillStyle = '#a06a33';
+  ctx.fillStyle = tone('#a06a33');
   ctx.font = '12px sans-serif';
   ctx.fillText(Math.round(pct) + '% · 下完自动播放', W / 2, y + 96);
 
   // 细进度条（卡片底部内嵌）
   const barX = x + 26, barW = w - 52, barY = y + h - 22, barH = 6;
-  ctx.fillStyle = 'rgba(255,122,24,0.16)';
+  ctx.fillStyle = tone('rgba(255,122,24,0.18)');
   roundRectPath(ctx, barX, barY, barW, barH, 3);
   ctx.fill();
   if (pct > 0.5) {
-    ctx.fillStyle = '#ff7a18';
+    ctx.fillStyle = tone('#ff7a18');
     roundRectPath(ctx, barX, barY, Math.max(6, barW * pct / 100), barH, 3);
     ctx.fill();
   }
@@ -556,7 +674,9 @@ function openLexicon() {
   markDirty();
 }
 
-let backBtn = null;              // 返回导航页按钮（主页/结束页左上角）let exitBtn = null;              // 游戏中左上角“退出”按钮
+let backBtn = null;              // 返回导航页按钮（主页/结束页左上角）
+let exitBtn = null;              // 游戏中左上角“退出”按钮
+let gameoverReviewBtn = null;    // 结算页「复习错词」按钮（有到期错词时出现）
 let exitConfirmBtn = null;       // 退出确认弹框“确定退出”按钮
 let exitCancelBtn = null;        // 退出确认弹框“继续游戏”按钮
 
@@ -672,9 +792,18 @@ let progressFrom = 'spellMode';  // 错词本是从哪进来的：错词本返�
 const TODAY_BAR_H = 44;          // 首页「今日学习」条高度
 let todayBackBtn = null;         // 学习记录返回键
 let todayReviewBtn = null;       // 学习记录底部「查看错词本」
+let todayShareBtn = null;        // 学习记录页「分享周报」按钮
 let todayLayout = null;          // 学习记录各区块实测几何（供自检与预览脚本读取）
 let progressReviewBtn = null;    // “复习错词”按钮
 let progressClearBtn = null;     // “清除记录”按钮
+
+// 家长设置页（settings）
+let settingsBackBtn = null;       // 返回键
+let settingsRowsBtns = [];        // 各设置块几何 [{key, rect}]（供自检）
+let settingsOptsBtns = [];        // 每个档位选项的可点区域 [{field, idx, rect}]
+let settingsResetBtn = null;      // 「恢复默认」按钮
+let settingsFrom = 'nav';         // 从哪进来（nav / today / spellMode），返回时回原路
+let navSettingsBtn = null;        // 首页左上角「设置」入口按钮
 let progressScrollY = 0;         // 错词列表滚动偏移
 let progressListTop = 0, progressListBottom = 0;
 let progressClearArmed = false;  // 清除需二次点击确认（防误触）
@@ -764,6 +893,11 @@ let dictChapterName = '';
 function startGame() {
   if (groupTimer) clearTimeout(groupTimer);
   score = 0;
+  sessionStartMs = nowMs();
+  sessionHits = 0;
+  sessionMisses = 0;
+  sessionPrevScore = lastDropScore;
+  sessionRecorded = false;
   lives = MAX_LIVES;
   groupLevel = 1;
   groupsPlayed = 0;
@@ -830,6 +964,7 @@ function startGroup() {
 
 function loseLife() {
   lives -= 1;
+  sessionMisses += 1;   // 漏掉目标算一次失误（结算正确率用）
   if (lives <= 0) endGame();
 }
 
@@ -840,9 +975,18 @@ function endGame() {
   if (lastMode === 'dot') {
     dotBest = Math.max(dotBest, score);
     adapter.setStorageSync('letterdot_best', dotBest);
+    lastDotScore = score;   // 本局结束，存为下一局的「上次得分」
+    adapter.setStorageSync('letterdot_last', lastDotScore);
   } else {
     best = Math.max(best, score);
     adapter.setStorageSync('letterdrop_best', best);
+    lastDropScore = score;
+    adapter.setStorageSync('letterdrop_last', lastDropScore);
+  }
+  // 记一局字母玩法（找字母 / 字母点点）：与单词练习分开统计，同时算学习活跃
+  if (!sessionRecorded) {
+    sessionRecorded = true;
+    progress.recordGame(lastMode === 'dot' ? 'dot' : 'drop', score);
   }
   state = 'gameover';
 }
@@ -968,7 +1112,7 @@ function judgeSpell() {
   if (input === spellWord) {
     spellSolved = true;
     spellWrongPos = -1;
-    progress.recordCorrect(currentGradeId, spellWord, spellMeaning); // 记录一次正确作答
+    progress.recordCorrect(currentGradeId, spellWord, spellMeaning, spellFromReview ? 'review' : 'spell'); // 记录一次正确作答
     speakWord(spellWord); // 拼对后再播一遍真实发音强化记忆
   } else if (input.length === spellWord.length) {
     // 输入已占满但仍不匹配：高亮首个错位字母，并轻声念出「正确字母」作提示，避免盲试。
@@ -978,7 +1122,7 @@ function judgeSpell() {
     }
     if (!spellWrongRecorded) {
       spellWrongRecorded = true;
-      progress.recordWrong(currentGradeId, spellWord, spellMeaning); // 本词首次拼错记入错词本
+      progress.recordWrong(currentGradeId, spellWord, spellMeaning, spellFromReview ? 'review' : 'spell'); // 本词首次拼错记入错词本
     }
     if (pos !== spellWrongPos) {
       spellWrongPos = pos;
@@ -1185,6 +1329,7 @@ function onTapLetter(px, py) {
         letters.splice(i, 1);
         foundThisGroup += 1;
         score += CORRECT_SCORE;
+        sessionHits += 1;
         scoreBumpTimer = 250;
         if (score > best) {
           best = score;
@@ -1202,6 +1347,7 @@ function onTapLetter(px, py) {
         // 点错（点到干扰项）-> 扣分并移除
         letters.splice(i, 1);
         score = Math.max(0, score - WRONG_PENALTY); // 扣分，不低于 0
+        sessionMisses += 1;
       }
       break;
     }
@@ -1215,14 +1361,15 @@ function drawLetter(l) {
   const y = l.y - s;
   const w = s * 2;
   const r = Math.min(14, s);
-  ctx.fillStyle = l.color;
+  // 黑白模式：彩色块变纸白格 + 墨字 + 墨框（字母本来就靠形状区分，颜色在灰阶下已失效）
+  ctx.fillStyle = tone(inkCard(l.color));
   roundRectPath(ctx, x, y, w, w, r);
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = inkLineWidth(3);
+  ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.85)'));
   roundRectPath(ctx, x, y, w, w, r);
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkText('#ffffff'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '' + Math.round(s * 1.05) + 'px ' + (SPELL_FONT || 'sans-serif');
@@ -1238,6 +1385,11 @@ function drawLetter(l) {
 function startDot() {
   if (groupTimer) clearTimeout(groupTimer);
   score = 0;
+  sessionStartMs = nowMs();
+  sessionHits = 0;
+  sessionMisses = 0;
+  sessionPrevScore = lastDotScore;
+  sessionRecorded = false;
   lives = MAX_LIVES;
   dotLetters = [];
   dotTarget = '';
@@ -1337,6 +1489,7 @@ function onTapDot(px, py) {
         l.found = true;
         dotTargetRemaining -= 1;
         score += CORRECT_SCORE;
+        sessionHits += 1;
         scoreBumpTimer = 250;
         if (score > dotBest) { dotBest = score; adapter.setStorageSync('letterdot_best', dotBest); }
       } else {
@@ -1357,7 +1510,7 @@ function onTapDot(px, py) {
 
 // 绘制字母点点画面
 function drawDot() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -1369,7 +1522,7 @@ function drawDot() {
   ctx.save();
   ctx.translate(W / 2, 40 + SAFE_TOP);
   ctx.scale(bump, bump);
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone('#ff7a18');
   ctx.font = '36px sans-serif';
   ctx.fillText('得分 ' + score, 0, 0);
   ctx.restore();
@@ -1377,7 +1530,7 @@ function drawDot() {
   // 剩余时间：移到居中、得分下方，彻底离开右上角胶囊区；不足 5 秒变红
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = dotTimeLeft < 5000 ? '#c0392b' : '#8a5a2b';
+  ctx.fillStyle = tone(dotTimeLeft < 5000 ? '#c0392b' : '#8a5a2b');
   ctx.font = '22px sans-serif';
   ctx.fillText('剩余 ' + Math.ceil(dotTimeLeft / 1000) + ' 秒', W / 2, 80 + SAFE_TOP);
 
@@ -1386,24 +1539,25 @@ function drawDot() {
 
   // 单局总用时进度条（剩余比例；最后 20% 变红）
   const bw = W - 60, bx = 30, by = 134 + SAFE_TOP, bh = 10;
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  // 白半透明轨在纸色背景上会彻底消失，黑白模式换成浅墨轨
+  ctx.fillStyle = tone(inkTrack('rgba(255,255,255,0.5)'));
   roundRectPath(ctx, bx, by, bw, bh, bh / 2);
   ctx.fill();
   const frac = dotTimeSel > 0 ? Math.max(0, dotTimeLeft / dotTimeSel) : 0;
-  ctx.fillStyle = frac < 0.2 ? '#c0392b' : '#ff7a18';
+  ctx.fillStyle = tone(frac < 0.2 ? '#c0392b' : '#ff7a18');
   roundRectPath(ctx, bx, by, bw * frac, bh, bh / 2);
   ctx.fill();
 
   // 左上角“退出”按钮
   dotExitBtn = { x: 20, y: 16 + SAFE_TOP, w: 84, h: 44 };
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = tone('rgba(255,255,255,0.85)');
   roundRectPath(ctx, dotExitBtn.x, dotExitBtn.y, dotExitBtn.w, dotExitBtn.h, 22);
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(192,57,43,0.5)';
+  ctx.strokeStyle = tone('rgba(192,57,43,0.5)');
   roundRectPath(ctx, dotExitBtn.x, dotExitBtn.y, dotExitBtn.w, dotExitBtn.h, 22);
   ctx.stroke();
-  ctx.fillStyle = '#c0392b';
+  ctx.fillStyle = tone('#c0392b');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '24px sans-serif';
@@ -1417,14 +1571,14 @@ function drawHearts(cx, cy, n) {
   const total = MAX_LIVES * gap;
   let x = cx - total / 2 + gap / 2;
   for (let i = 0; i < MAX_LIVES; i++) {
-    drawHeart(x, cy, s, i < n ? '#e74c3c' : 'rgba(0,0,0,0.16)');
+    drawHeart(x, cy, s, i < n ? '#c0392b' : 'rgba(0,0,0,0.16)');
     x += gap;
   }
 }
 
 // 绘制单颗爱心（两弧 + 下尖三角）
 function drawHeart(cx, cy, s, color) {
-  ctx.fillStyle = color;
+  ctx.fillStyle = tone(color);
   ctx.beginPath();
   ctx.arc(cx - s * 0.28, cy - s * 0.18, s * 0.34, 0, Math.PI * 2);
   ctx.arc(cx + s * 0.28, cy - s * 0.18, s * 0.34, 0, Math.PI * 2);
@@ -1446,14 +1600,14 @@ function drawDotLetter(l) {
   const r = Math.min(14, s);
   const flashing = (l.wrongFlashUntil || 0) > nowMs();
   ctx.globalAlpha = l.found ? 0.25 : 1;
-  ctx.fillStyle = flashing ? '#ffe0dc' : '#ffffff';
+  ctx.fillStyle = tone(flashing ? '#ffe0dc' : '#ffffff');
   roundRectPath(ctx, x, y, w, w, r);
   ctx.fill();
   ctx.lineWidth = flashing ? 3 : 2;
-  ctx.strokeStyle = flashing ? '#e53935' : 'rgba(120,80,40,0.18)';
+  ctx.strokeStyle = tone(flashing ? '#c0392b' : 'rgba(120,80,40,0.18)');
   roundRectPath(ctx, x, y, w, w, r);
   ctx.stroke();
-  ctx.fillStyle = flashing ? '#c0392b' : '#5a2d00';
+  ctx.fillStyle = tone(flashing ? '#c0392b' : '#5a2d00');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '' + Math.round(s * 1.05) + 'px ' + (SPELL_FONT || 'sans-serif');
@@ -1465,14 +1619,14 @@ function drawDotLetter(l) {
 // （彩色圆角方块 + 白字 + 白色描边），保证两处风格统一。
 function drawSpellTile(x, y, size, ch, selected, idx) {
   const r = Math.min(14, size / 2);
-  ctx.fillStyle = LETTER_COLORS[idx % LETTER_COLORS.length];
+  ctx.fillStyle = tone(inkCard(LETTER_COLORS[idx % LETTER_COLORS.length]));
   roundRectPath(ctx, x, y, size, size, r);
   ctx.fill();
-  ctx.lineWidth = selected ? 5 : 3;
-  ctx.strokeStyle = selected ? '#5a2d00' : 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = inkLineWidth(selected ? 5 : 3);
+  ctx.strokeStyle = tone(inkText(selected ? '#5a2d00' : 'rgba(255,255,255,0.85)'));
   roundRectPath(ctx, x, y, size, size, r);
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkText('#ffffff'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = Math.round(size * 0.5) + 'px ' + (SPELL_FONT || 'sans-serif');
@@ -1483,9 +1637,9 @@ function drawSpellTile(x, y, size, ch, selected, idx) {
     const bx = x + size - 4;
     const by = y + 4;
     const br = size * 0.18;
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone(inkKey('#2e7d32'));
     ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = tone(inkKeyText('#ffffff'));
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(bx - br * 0.4, by);
@@ -1497,10 +1651,10 @@ function drawSpellTile(x, y, size, ch, selected, idx) {
 
 function drawButton(rect, label) {
   const r = CARD_R_LG;
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, r);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '24px sans-serif';
@@ -1516,13 +1670,13 @@ function drawBackButton(rect) {
   const radius = Math.min(rect.w, rect.h) / 2;
 
   // 圆形半透明底衬（暖白），在彩色/游戏背景上均清晰
-  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  ctx.fillStyle = tone(surface(0.82));
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fill();
   // 主题橙细描边，呼应选中卡片 / “开始”按钮的橙色
   ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255,122,24,0.55)';
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.stroke();
@@ -1530,7 +1684,7 @@ function drawBackButton(rect) {
   // 左向 chevron（橙色、圆头），与主题统一；以圆中心为基准居中
   const a = radius * 0.40;            // 箭头半长
   const ax = cx;                     // 箭头水平中心与圆中心对齐
-  ctx.strokeStyle = '#ff7a18';
+  ctx.strokeStyle = tone('#ff7a18');
   ctx.lineWidth = 3.2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -1542,17 +1696,38 @@ function drawBackButton(rect) {
   ctx.restore();
 }
 
+// 齿轮图标（首页设置入口）：8 颗圆角齿牙 + 圆环，中间镂空透出底色。
+function drawGearIcon(cx, cy, r, color) {
+  ctx.save();
+  ctx.fillStyle = tone(color);
+  ctx.strokeStyle = tone(color);
+  const teeth = 8;
+  for (let i = 0; i < teeth; i++) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((Math.PI * 2 * i) / teeth);
+    roundRectPath(ctx, -r * 0.21, -r * 1.02, r * 0.42, r * 0.44, r * 0.1);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.lineWidth = r * 0.36;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 
 // 绘制导航页 = 首页：三个玩法直接并排（字母掉落 / 字母点点 / 拼单词）
 // 原来「找字母」下面还套一层「字母掉落 / 点点」的二级页，纯粹中转一下；
 // 现在一二级合并，首页就是全部入口，点哪张卡都直达。
 // 首页扁按钮：标题在左、副标在右，高度矮（和「字母点点」同高）
 function drawPillCard(rect, title, sub, enabled) {
-  ctx.fillStyle = enabled ? '#ff7a18' : '#cfcfcf';
+  ctx.fillStyle = tone(inkCard(enabled ? '#ff7a18' : '#cfcfcf'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.fill();
-  ctx.lineWidth = CARD_BD_LG;
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = inkLineWidth(CARD_BD_LG);
+  ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.6)'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
 
@@ -1576,7 +1751,7 @@ function drawPillCard(rect, title, sub, enabled) {
     ts = Math.max(15, Math.floor(ts * titleMax / tw));
     ctx.font = ts + 'px sans-serif';
   }
-  ctx.fillStyle = enabled ? '#ffffff' : '#5f5f5f';
+  ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : '#6f6f6f'));
   ctx.fillText(title, rect.x + pad, cy);
 
   // 副标（右），宽度不够就省略，不缩成蚂蚁字
@@ -1588,19 +1763,22 @@ function drawPillCard(rect, title, sub, enabled) {
     while (text.length > 1 && measureTextCached(text) > subMax - 4) text = text.slice(0, -1);
     if (text !== sub && text.length > 1) text = text.slice(0, -1) + '…';
     ctx.textAlign = 'right';
-    ctx.fillStyle = enabled ? 'rgba(255,255,255,0.88)' : '#6f6f6f';
+    ctx.fillStyle = tone(inkSub(enabled ? 'rgba(255,255,255,0.88)' : '#6f6f6f'));
     ctx.fillText(text, rect.x + rect.w - pad, cy);
   }
 }
 
 // 单元卡：主次和普通卡相反——「Unit 1 / Welcome」当小标签放上面，单元名当大字。
 // 只给首页单元卡用；其余（字母掉落/字母点点/词典）仍是标题大字 + 副标小字。
-function drawUnitCard(rect, tag, big, enabled) {
-  ctx.fillStyle = enabled ? '#ff7a18' : '#cfcfcf';
+// prog：{ known, total } 掌握度（不传则不画）。只表现在「累计答对过的词 / 单元总词数」，
+// 底部一条 3px 进度，右上角 n/N 小字；辨音卡（听音辨音）不传，避免把辨音算进拼写掌握。
+function drawUnitCard(rect, tag, big, enabled, prog) {
+  // 实心橙：和首页的主按钮、年级 chip 同一套观感，单元卡不跟内容卡走白底/浅底
+  ctx.fillStyle = tone(inkCard(enabled ? '#ff7a18' : '#cfcfcf'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.fill();
-  ctx.lineWidth = CARD_BD_LG;
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = inkLineWidth(CARD_BD_LG);
+  ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.6)'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
 
@@ -1610,6 +1788,32 @@ function drawUnitCard(rect, tag, big, enabled) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
 
+  // 掌握度：底部进度条（3px，贴卡内下沿，不占文字空间）
+  const barW = inner;
+  const barY = rect.y + rect.h - 7;
+  const ratio = (prog && prog.total > 0) ? Math.max(0, Math.min(1, prog.known / prog.total)) : 0;
+  if (prog && prog.total > 0) {
+    ctx.fillStyle = tone(inkTrack('rgba(255,255,255,0.30)'));
+    roundRectPath(ctx, rect.x + pad, barY, barW, 3, 1.5);
+    ctx.fill();
+    if (ratio > 0) {
+      ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : 'rgba(255,255,255,0.85)'));
+      roundRectPath(ctx, rect.x + pad, barY, Math.max(3, barW * ratio), 3, 1.5);
+      ctx.fill();
+    }
+  }
+  // 掌握度数字：右对齐一行「8/24」，与左上小标签同一行，太宽就不画（防撞）
+  const masteryText = (prog && prog.total > 0) ? (prog.known + '/' + prog.total) : '';
+  const drawMasteryText = (lineY) => {
+    if (!masteryText) return;
+    ctx.font = '10px sans-serif';
+    if (measureTextCached(masteryText) > inner * 0.42) return;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = tone(inkSub(enabled ? 'rgba(255,255,255,0.86)' : 'rgba(255,255,255,0.78)'));
+    ctx.fillText(masteryText, rect.x + rect.w - pad, lineY);
+    ctx.textAlign = 'left';
+  };
+
   // 没有单元名（数据里只有「Unit 1」这种）就退回单行大字，别出现上下两行都是同一句
   if (!big) {
     let ts = Math.min(CARD_TITLE_SM, rect.h * 0.30, rect.w * 0.18);
@@ -1617,8 +1821,9 @@ function drawUnitCard(rect, tag, big, enabled) {
     const tw = measureTextCached(tag);
     if (tw > inner) ts = Math.max(14, Math.floor(ts * inner / tw));
     ctx.font = ts + 'px sans-serif';
-    ctx.fillStyle = enabled ? '#ffffff' : '#5f5f5f';
+    ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : '#6f6f6f'));
     ctx.fillText(tag, rect.x + pad, cy);
+    drawMasteryText(rect.y + 12);
     return;
   }
 
@@ -1644,11 +1849,12 @@ function drawUnitCard(rect, tag, big, enabled) {
   const top = cy - total / 2;
 
   ctx.font = Math.floor(tagSize) + 'px sans-serif';   // fitUnitName 里改过 font，这里要重设回来
-  ctx.fillStyle = enabled ? 'rgba(255,255,255,0.78)' : '#6f6f6f';
+  ctx.fillStyle = tone(inkSub(enabled ? 'rgba(255,255,255,0.78)' : '#6f6f6f'));
   ctx.fillText(tagText, rect.x + pad, top + Math.floor(tagSize) / 2);
+  drawMasteryText(top + Math.floor(tagSize) / 2);
 
   ctx.font = bigPx + 'px sans-serif';
-  ctx.fillStyle = enabled ? '#ffffff' : '#5f5f5f';
+  ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : '#6f6f6f'));
   const blockTop = top + Math.floor(tagSize) + gap;
   for (let i = 0; i < lines.length; i++) {
     ctx.fillText(lines[i], rect.x + pad, blockTop + i * (bigPx + lineGap) + bigPx / 2);
@@ -1701,11 +1907,27 @@ function fitUnitName(text, maxW, wantPx, minPx) {
 }
 
 function drawNav() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
+
+  // 整页纵向滚动：背景先铺满（不滚），之后所有内容整体上下平移。
+  // 卡片矩形仍按"内容坐标"写入全局变量，命中判定统一用 py + navScrollY 还原，故命中无需逐个改。
+  ctx.save();
+  ctx.translate(0, -navScrollY);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+
+  // 左上角「设置」入口：首页无返回键，此位空置；右上角留给微信胶囊，故放左侧。
+  navSettingsBtn = { x: 14, y: 14 + SAFE_TOP, w: 42, h: 42 };
+  ctx.fillStyle = tone(surface(0.82));
+  roundRectPath(ctx, navSettingsBtn.x, navSettingsBtn.y, navSettingsBtn.w, navSettingsBtn.h, 21);
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+  roundRectPath(ctx, navSettingsBtn.x, navSettingsBtn.y, navSettingsBtn.w, navSettingsBtn.h, 21);
+  ctx.stroke();
+  drawGearIcon(navSettingsBtn.x + navSettingsBtn.w / 2, navSettingsBtn.y + navSettingsBtn.h / 2, 10.5, '#ff7a18');
 
   // 标题：随屏宽自适应
   let titleSize = Math.min(36, W * 0.095);
@@ -1713,7 +1935,7 @@ function drawNav() {
   let tW = measureTextCached('字母拼拼');
   if (tW > W * 0.92) titleSize = Math.floor(titleSize * (W * 0.92) / tW);
   ctx.font = '' + titleSize + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.fillText('字母拼拼', W / 2, H * 0.072);
 
   const sub = '找字母 · 选单元拼单词';
@@ -1722,7 +1944,7 @@ function drawNav() {
   let sW = measureTextCached(sub);
   if (sW > W * 0.9) subSize = Math.floor(subSize * (W * 0.9) / sW);
   ctx.font = subSize + 'px sans-serif';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.fillText(sub, W / 2, H * 0.122);
 
   const cardW = Math.min(360, W - 32);
@@ -1739,8 +1961,17 @@ function drawNav() {
 
   const book = BOOKS[navBookId || currentGradeId] || BOOK;
   // 「全部单元」排在最后：把整册的词合在一起练（chapterId = 'all'，数据里本来就有这一章）
-  const units = (book.chapters || []).concat([{ id: 'all', name: '全部单元', all: true }]);
+  // 其后追加「听音辨音」卡（第 9 格）：按当前册出最小对立对，两词只差一个音素。
+  const units = (book.chapters || []).concat([
+    { id: 'all', name: '全部单元', all: true },
+    { id: '__minpair', name: '听音辨音', minpair: true }
+  ]);
   const unitRows = Math.max(1, Math.ceil(units.length / 2));
+
+  // 掌握度数据：整册词摊平一次（「全部单元」卡用），各单元卡各取自己的词表
+  const navBid = navBookId || currentGradeId;
+  const bookWords = [];
+  (book.chapters || []).forEach((c) => { (c.words || []).forEach((w) => bookWords.push(w)); });
 
   // 先量出整页内容高，再决定起点：整体略偏上居中，底部自然留白
   // （以前是反解按钮高度把页面撑到底，现在按钮高度固定，空白留在页面底部而不是塞进按钮里）
@@ -1753,12 +1984,12 @@ function drawNav() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = '' + Math.min(13, W * 0.034) + 'px sans-serif';
-    ctx.fillStyle = '#a06a33';
+    ctx.fillStyle = tone('#a06a33');
     ctx.fillText(text, leftX + 4, y + labelH / 2);
     if (right) {
       ctx.textAlign = 'right';
       ctx.font = Math.min(12, W * 0.031) + 'px sans-serif';
-      ctx.fillStyle = '#b99274';
+      ctx.fillStyle = tone('#b99274');
       ctx.fillText(right, leftX + cardW - 4, y + labelH / 2);
     }
     y += labelH;
@@ -1774,11 +2005,23 @@ function drawNav() {
   // 今日学习：放在标题下方第一块——每天打开第一眼就看到今天练了多少、连着几天，
   // 页面上的按钮样式（白底橙字）与橙色实心的练习主按钮区分开。详情点开才是完整记录。
   const td = progress.getToday();
+  const rv = progress.getReviewSummary();
   let todaySub = '还没开始';
+  let hasToday = false;
   if (td.words > 0) {
     todaySub = td.words + ' 词';
+    if (td.newWords > 0) todaySub += '（新学 ' + td.newWords + '）';
     if (td.streakDays > 1) todaySub += ' · 连续 ' + td.streakDays + ' 天';
+    hasToday = true;
+  } else if (td.letterGames > 0) {
+    todaySub = '字母游戏 ' + td.letterGames + ' 局';
+    if (td.streakDays > 1) todaySub += ' · 连续 ' + td.streakDays + ' 天';
+    hasToday = true;
+  } else if (td.duration > 0) {
+    todaySub = '学习 ' + fmtDuration(td.duration);
+    hasToday = true;
   }
+  if (rv.due > 0) todaySub += (hasToday ? ' · ' : '') + rv.due + ' 词待复习';
   const todayRect = { x: leftX, y: y, w: cardW, h: TODAY_BAR_H };
   navCards.push({ rect: todayRect, key: 'today' });
   drawSoftCard(todayRect, '今日学习', todaySub);
@@ -1819,17 +2062,24 @@ function drawNav() {
     const on = g.id === (navBookId || currentGradeId);
     roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
     if (on) {
-      ctx.fillStyle = '#ff7a18';
+      ctx.fillStyle = tone(inkCard('#ff7a18'));
       ctx.fill();
+      if (settings.ink()) {
+        // 黑白模式：选中的年级 chip 是纸白块，补墨线才和背景分得开
+        ctx.lineWidth = inkLineWidth(1.5);
+        ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.6)'));
+        roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+        ctx.stroke();
+      }
     } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      ctx.fillStyle = tone(surface(0.82));
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(255,122,24,0.38)';
+      ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
       roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
       ctx.stroke();
     }
-    ctx.fillStyle = on ? '#ffffff' : '#a06a33';
+    ctx.fillStyle = tone(on ? inkText('#ffffff') : '#a06a33');
     let cs = Math.min(13, chipW * 0.34);
     ctx.font = '' + Math.floor(cs) + 'px sans-serif';
     const cw = measureTextCached(shortGrade(g.title));
@@ -1856,15 +2106,19 @@ function drawNav() {
       w: tileW,
       h: unitH
     };
-    navCards.push({ rect: rect, key: 'unit', id: ch.id, enabled: true });
-    if (ch.all) {
-      drawUnitCard(rect, 'All', '全部单元', true);     // 整册合并练：标签用 All，主标题中文
+    const chunk = ch.all ? bookWords : (ch.words || []);
+    const prog = ch.minpair ? null : progress.unitMastery(navBid, chunk);
+    navCards.push({ rect: rect, key: 'unit', id: ch.id, enabled: true, prog: prog });
+    if (ch.minpair) {
+      drawUnitCard(rect, 'Ear', '听音辨音', true);     // 最小对立对辨音：两词只差一个音素（不算拼写掌握）
+    } else if (ch.all) {
+      drawUnitCard(rect, 'All', '全部单元', true, prog);   // 整册合并练：标签用 All，主标题中文
     } else {
       // 单元名一律显示英文（Greetings / School things / Family…），没有英文名就退回单行「Unit 1」
       const t = splitUnitTitle(ch.name);
       const en = unitNameEn(ch);
       const big = en && en.toLowerCase() !== String(t.main).toLowerCase() ? en : '';
-      drawUnitCard(rect, t.main, big, true);
+      drawUnitCard(rect, t.main, big, true, prog);
     }
   });
 
@@ -1872,35 +2126,53 @@ function drawNav() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = '' + Math.min(15, W * 0.038) + 'px sans-serif';
-  ctx.fillStyle = '#a06a33';
+  ctx.fillStyle = tone('#a06a33');
   ctx.fillText('查词典', leftX + 4, toolTop + labelH / 2);
   ctx.textAlign = 'right';
   ctx.font = Math.min(13, W * 0.033) + 'px sans-serif';
-  ctx.fillStyle = '#b99274';
+  ctx.fillStyle = tone('#b99274');
   ctx.fillText('共 ' + lexEntries().length + ' 词', leftX + cardW - 4, toolTop + labelH / 2);
 
   const dictRect = { x: leftX, y: toolTop + labelH, w: cardW, h: toolH };
   navCards.push({ rect: dictRect, key: 'dict' });
   drawPillCard(dictRect, '词典', '中英都能搜', true);
+
+  // 整页可滚动：内容底部（词典卡下沿）超过可视区时，允许滚这么多，底部留一点透气。
+  const contentBottom = dictRect.y + dictRect.h;
+  const bottomBreath = 24;
+  navMaxScrollY = Math.max(0, contentBottom + bottomBreath - H);
+  if (navScrollY > navMaxScrollY) navScrollY = navMaxScrollY;
+  if (navScrollY < 0) navScrollY = 0;
+  ctx.restore();  // 结束 -navScrollY 平移
 }
 
 // 浅色描边条（首页「今日学习」）：白底 + 橙字，与橙色实心的主按钮区分开
 function drawSoftCard(rect, title, sub) {
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  // 黑白模式：和下面的菜单卡同一套纸白 + 墨框，否则整屏就它一个中灰底 + 灰字，像没改完
+  ctx.fillStyle = tone(inkCard(surface(0.95)));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.fill();
-  ctx.lineWidth = CARD_BD_SM;
-  ctx.strokeStyle = 'rgba(255,122,24,0.5)';
+  ctx.lineWidth = inkLineWidth(CARD_BD_SM);
+  ctx.strokeStyle = tone(inkText('rgba(255,122,24,0.45)'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#c85a0c';
+  ctx.fillStyle = tone(inkText('#c85a0c'));
   ctx.font = '' + CARD_TITLE_SM + 'px sans-serif';
   ctx.fillText(title, rect.x + 16, rect.y + rect.h / 2);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#a06a33';
-  ctx.font = '' + TYPE_T3 + 'px sans-serif';
+  ctx.fillStyle = tone(inkSub('#a06a33'));
+  // 右侧副标题放不下时按比例缩字号，绝不压到左侧标题上（今日学习条文案会随数据变长）
+  const titleW = measureTextCached(title);
+  const availW = rect.w - 16 - 14 - titleW - 10;
+  let subFs = TYPE_T3;
+  ctx.font = subFs + 'px sans-serif';
+  const subW = measureTextCached(sub);
+  if (subW > availW && availW > 0) {
+    subFs = Math.max(10, Math.floor(subFs * availW / subW));
+    ctx.font = subFs + 'px sans-serif';
+  }
   ctx.fillText(sub, rect.x + rect.w - 14, rect.y + rect.h / 2);
   ctx.textAlign = 'center';
 }
@@ -1908,11 +2180,13 @@ function drawSoftCard(rect, title, sub) {
 // 绘制一张菜单卡片（enabled=false 时置灰并显示“即将到来”标签）
 // 半宽小卡（模式页后四张两两成排）：标题 + 一行小副标居中，不放箭头
 function drawTileCard(rect, title, sub, enabled) {
-  ctx.fillStyle = enabled ? '#ff7a18' : '#cfcfcf';
+  // 与 drawMenuCard（前四张全宽卡）同一套配色：黑白模式下也是纸白块 + 墨框 + 墨字，
+  // 否则同一屏里前四张是纸白、后四张是中灰，样式会打架
+  ctx.fillStyle = tone(inkCard(enabled ? '#ff7a18' : '#cfcfcf'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.fill();
-  ctx.lineWidth = CARD_BD_SM;
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = inkLineWidth(CARD_BD_SM);
+  ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.6)'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
 
@@ -1928,7 +2202,7 @@ function drawTileCard(rect, title, sub, enabled) {
     ts = Math.max(14, Math.floor(ts * maxTW / tw));
     ctx.font = ts + 'px sans-serif';
   }
-  ctx.fillStyle = enabled ? '#ffffff' : '#5f5f5f';
+  ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : '#6f6f6f'));
   ctx.fillText(title, cx, rect.y + rect.h * 0.40);
 
   if (sub) {
@@ -1939,7 +2213,7 @@ function drawTileCard(rect, title, sub, enabled) {
       ss = Math.max(9, Math.floor(ss * maxTW / sw));
       ctx.font = ss + 'px sans-serif';
     }
-    ctx.fillStyle = enabled ? 'rgba(255,255,255,0.92)' : 'rgba(80,80,80,0.85)';
+    ctx.fillStyle = tone(inkSub(enabled ? 'rgba(255,255,255,0.92)' : 'rgba(80,80,80,0.85)'));
     ctx.fillText(sub, cx, rect.y + rect.h * 0.68);
   }
   ctx.textAlign = 'center';
@@ -1947,11 +2221,11 @@ function drawTileCard(rect, title, sub, enabled) {
 
 function drawMenuCard(rect, title, sub, enabled, titleSize) {
   const r = CARD_R_LG;
-  ctx.fillStyle = enabled ? '#ff7a18' : '#cfcfcf';
+  ctx.fillStyle = tone(inkCard(enabled ? '#ff7a18' : '#cfcfcf'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, r);
   ctx.fill();
-  ctx.lineWidth = CARD_BD_LG;
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = inkLineWidth(CARD_BD_LG);
+  ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.6)'));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, r);
   ctx.stroke();
 
@@ -1959,7 +2233,7 @@ function drawMenuCard(rect, title, sub, enabled, titleSize) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   // 置灰卡片底色是浅灰 #cfcfcf，文字改用深灰，避免白字压浅底看不清
-  ctx.fillStyle = enabled ? '#ffffff' : '#5f5f5f';
+  ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : '#6f6f6f'));
   ctx.font = '' + titleSize + 'px sans-serif';
   // 标题过长时仅在统一字号仍放不下时才缩小（避免各卡片字号不一致）
   let tw = measureTextCached(title);
@@ -1968,12 +2242,12 @@ function drawMenuCard(rect, title, sub, enabled, titleSize) {
   ctx.fillText(title, rect.x + 32, rect.y + rect.h / 2 - 16);
 
   ctx.font = '' + TYPE_T2 + 'px sans-serif';
-  ctx.fillStyle = enabled ? 'rgba(255,255,255,0.92)' : 'rgba(80,80,80,0.85)';
+  ctx.fillStyle = tone(inkSub(enabled ? 'rgba(255,255,255,0.92)' : 'rgba(80,80,80,0.85)'));
   ctx.fillText(sub, rect.x + 32, rect.y + rect.h / 2 + 22);
 
   if (enabled) {
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = tone(inkSub('rgba(255,255,255,0.9)'));
     ctx.font = '24px sans-serif';
     ctx.fillText('›', rect.x + rect.w - 28, rect.y + rect.h / 2);
   } else {
@@ -1983,18 +2257,19 @@ function drawMenuCard(rect, title, sub, enabled, titleSize) {
     const th = 24;
     const tx = rect.x + rect.w - tw - 18;
     const ty = rect.y + rect.h / 2 - th / 2;
-    ctx.fillStyle = 'rgba(120,120,120,0.9)';
+    // 黑白模式：灰底白字只有 2:1，改成浅墨底 + 墨字，符合纸上「淡标签」的分量
+    ctx.fillStyle = tone(settings.ink() ? inkTrack('rgba(120,120,120,0.9)') : 'rgba(120,120,120,0.9)');
     roundRectPath(ctx, tx, ty, tw, th, 12);
     ctx.fill();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tone(inkText('#ffffff'));
     ctx.fillText(tag, tx + tw / 2, rect.y + rect.h / 2);
   }
   ctx.textAlign = 'center'; // 复位，避免影响其它绘制
 }
 
 function drawPlaying() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -2006,21 +2281,21 @@ function drawPlaying() {
   ctx.save();
   ctx.translate(W / 2, 56 + SAFE_TOP);
   ctx.scale(bump, bump);
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone('#ff7a18');
   ctx.font = '44px sans-serif';
   ctx.fillText('得分 ' + score, 0, 0);
   ctx.restore();
 
   // 左上角“退出”按钮：游戏中可发起退出（弹框二次确认）
   exitBtn = { x: 20, y: 20 + SAFE_TOP, w: 84, h: 44 };
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = tone(surface(0.82));
   roundRectPath(ctx, exitBtn.x, exitBtn.y, exitBtn.w, exitBtn.h, 22);
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(192,57,43,0.5)';
+  ctx.strokeStyle = tone('rgba(192,57,43,0.5)');
   roundRectPath(ctx, exitBtn.x, exitBtn.y, exitBtn.w, exitBtn.h, 22);
   ctx.stroke();
-  ctx.fillStyle = '#c0392b';
+  ctx.fillStyle = tone('#c0392b');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '24px sans-serif';
@@ -2029,24 +2304,24 @@ function drawPlaying() {
 
 // 游戏中“退出”确认弹框（底层先画一次 playing 场景，叠半透明遮罩 + 对话框）
 function drawExitConfirm() {
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillStyle = tone('rgba(0,0,0,0.5)');
   ctx.fillRect(0, 0, W, H);
 
   const cardW = Math.min(320, W - 60);
   const cardH = 230;
   const cardX = W / 2 - cardW / 2;
   const cardY = H / 2 - cardH / 2;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, cardX, cardY, cardW, cardH, 24);
   ctx.fill();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.font = '32px sans-serif';
   ctx.fillText('退出当前游戏？', W / 2, cardY + 56);
 
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '24px sans-serif';
   ctx.fillText('当前得分 ' + score, W / 2, cardY + 104);
 
@@ -2055,29 +2330,36 @@ function drawExitConfirm() {
   const btnY = cardY + cardH - 84;
   // 继续游戏（取消）
   exitCancelBtn = { x: cardX + 20, y: btnY, w: btnW, h: btnH };
-  ctx.fillStyle = '#eeeeee';
+  // #eeeeee 在纸色屏上比纸还亮，会成一个「发光白块」；黑白模式改成纸白 + 墨框
+  ctx.fillStyle = tone(inkCard('#eeeeee'));
   roundRectPath(ctx, exitCancelBtn.x, exitCancelBtn.y, exitCancelBtn.w, exitCancelBtn.h, 16);
   ctx.fill();
-  ctx.fillStyle = '#555555';
+  if (settings.ink()) {
+    ctx.lineWidth = inkLineWidth(2);
+    ctx.strokeStyle = tone(inkText('#eeeeee'));
+    roundRectPath(ctx, exitCancelBtn.x, exitCancelBtn.y, exitCancelBtn.w, exitCancelBtn.h, 16);
+    ctx.stroke();
+  }
+  ctx.fillStyle = tone(inkText('#6f6f6f'));
   ctx.font = '26px sans-serif';
   ctx.fillText('继续', exitCancelBtn.x + btnW / 2, exitCancelBtn.y + btnH / 2);
 
   // 确定退出（确认）
   exitConfirmBtn = { x: cardX + 40 + btnW, y: btnY, w: btnW, h: btnH };
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
   roundRectPath(ctx, exitConfirmBtn.x, exitConfirmBtn.y, exitConfirmBtn.w, exitConfirmBtn.h, 16);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
   ctx.font = '26px sans-serif';
   ctx.fillText('退出', exitConfirmBtn.x + btnW / 2, exitConfirmBtn.y + btnH / 2);
 }
 
 function drawGameOver() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   // 半透明遮罩
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = tone('rgba(0,0,0,0.35)');
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -2092,19 +2374,93 @@ function drawGameOver() {
   let otW = measureTextCached(overTitle);
   if (otW > W * 0.92) overTitleSize = Math.floor(overTitleSize * (W * 0.92) / otW);
   ctx.font = '' + overTitleSize + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.fillText(overTitle, W / 2, H * 0.3);
 
-  ctx.fillStyle = '#ff7a18';
-  ctx.font = '36px sans-serif';
-  ctx.fillText('本局得分 ' + score, W / 2, H * 0.42);
+  // 本局得分（大字）
+  ctx.fillStyle = tone('#ff7a18');
+  ctx.font = 'bold 40px sans-serif';
+  ctx.fillText('本局得分 ' + score, W / 2, H * 0.40);
 
-  ctx.fillStyle = '#8a5a2b';
-  ctx.font = '28px sans-serif';
-  ctx.fillText('最高分 ' + (lastMode === 'dot' ? dotBest : best), W / 2, H * 0.5);
+  // 与上一局对比：进步 / 退步 / 持平 / 首次
+  const diff = score - sessionPrevScore;
+  let diffTxt = '', diffColor = '#b99274';
+  if (sessionPrevScore === 0 && diff === 0) {
+    diffTxt = '第一局，继续加油';
+  } else if (diff > 0) {
+    diffTxt = '比上次 +' + diff; diffColor = '#2e7d32';
+  } else if (diff < 0) {
+    diffTxt = '比上次 ' + diff; diffColor = '#c0392b';
+  } else {
+    diffTxt = '与上次持平';
+  }
+  ctx.fillStyle = tone(diffColor);
+  ctx.font = '17px sans-serif';
+  ctx.fillText(diffTxt, W / 2, H * 0.455);
 
-  restartBtn = { x: W / 2 - 160, y: H * 0.62, w: 320, h: 80 };
-  drawButton(restartBtn, '再来一局');
+  // 三格数据卡：正确率 / 用时 / 最高分
+  const attempts = sessionHits + sessionMisses;
+  const accTxt = attempts > 0 ? Math.round(sessionHits * 100 / attempts) + '%' : '—';
+  const secs = sessionStartMs > 0 ? Math.max(0, Math.round((nowMs() - sessionStartMs) / 1000)) : 0;
+  const timeTxt = secs < 60 ? (secs + 's') : (Math.floor(secs / 60) + 'm' + (secs % 60) + 's');
+  const hiTxt = String(lastMode === 'dot' ? dotBest : best);
+  const cells = [
+    { label: '正确率', val: accTxt },
+    { label: '用时', val: timeTxt },
+    { label: '最高分', val: hiTxt }
+  ];
+  const cardW = Math.min(330, W - 48);
+  const cellW = cardW / 3;
+  const cardY = H * 0.505;
+  const cardH = 66;
+  const cx0 = W / 2 - cardW / 2;
+  ctx.fillStyle = tone(surface(0.98));
+  roundRectPath(ctx, cx0, cardY, cardW, cardH, 14);
+  ctx.fill();
+  cells.forEach((c, i) => {
+    const ccx = cx0 + cellW * (i + 0.5);
+    ctx.fillStyle = tone('#b99274');
+    ctx.font = '12px sans-serif';
+    ctx.fillText(c.label, ccx, cardY + 18);
+    ctx.fillStyle = tone('#5a2d00');
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(c.val, ccx, cardY + 43);
+    if (i > 0) {
+      ctx.strokeStyle = tone('rgba(160,130,100,0.25)');
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx0 + cellW * i, cardY + 12);
+      ctx.lineTo(cx0 + cellW * i, cardY + cardH - 12);
+      ctx.stroke();
+    }
+  });
+
+  // 操作按钮：有到期错词 → 「再来一局」+「复习错词」并排；否则「再来一局」独占
+  const rv = progress.getReviewSummary();
+  const btnY = Math.min(H * 0.66, cardY + cardH + 30);
+  const btnH = 64;
+  const bw = Math.min(160, (W - 56) / 2);
+  if (rv.due > 0) {
+    restartBtn = { x: W / 2 - bw - 5, y: btnY, w: bw, h: btnH };
+    gameoverReviewBtn = { x: W / 2 + 5, y: btnY, w: bw, h: btnH };
+    drawButton(restartBtn, '再来一局');
+    // 复习按钮用白底橙字，与主按钮区分
+    ctx.fillStyle = tone(surface(0.95));
+    roundRectPath(ctx, gameoverReviewBtn.x, gameoverReviewBtn.y, gameoverReviewBtn.w, gameoverReviewBtn.h, 20);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = tone('#ff7a18');
+    roundRectPath(ctx, gameoverReviewBtn.x, gameoverReviewBtn.y, gameoverReviewBtn.w, gameoverReviewBtn.h, 20);
+    ctx.stroke();
+    ctx.fillStyle = tone('#ff7a18');
+    ctx.font = '19px sans-serif';
+    ctx.fillText('复习 ' + rv.due + ' 个错词', gameoverReviewBtn.x + bw / 2, btnY + btnH / 2);
+  } else {
+    const fullW = Math.min(320, W - 48);
+    restartBtn = { x: W / 2 - fullW / 2, y: btnY, w: fullW, h: btnH };
+    gameoverReviewBtn = null;
+    drawButton(restartBtn, '再来一局');
+  }
 
   // 左上角返回按钮：回到模式选择导航页
   backBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
@@ -2116,7 +2472,7 @@ function drawSpeaker(rect) {
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
   const r = Math.min(rect.w, rect.h) / 2;
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
@@ -2125,7 +2481,7 @@ function drawSpeaker(rect) {
   const bh = r * 0.5;
   const bx = cx - bw * 0.9;
   const by = cy - bh / 2;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
   ctx.fillRect(bx, by, bw * 0.55, bh);                 // 喇叭主体
   ctx.beginPath();                                      // 喇叭锥
   ctx.moveTo(bx + bw * 0.55, by);
@@ -2134,7 +2490,7 @@ function drawSpeaker(rect) {
   ctx.lineTo(bx + bw * 0.55, by + bh);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#ffffff';                          // 声波
+  ctx.strokeStyle = tone(inkKeyText('#ffffff'));               // 声波
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(cx + r * 0.15, cy, r * 0.5, -Math.PI / 3.2, Math.PI / 3.2); ctx.stroke();
   ctx.beginPath(); ctx.arc(cx + r * 0.15, cy, r * 0.78, -Math.PI / 3.2, Math.PI / 3.2); ctx.stroke();
@@ -2146,10 +2502,18 @@ function drawSpeakerAbc(rect) {
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
   const s = Math.min(rect.w, rect.h);
-  ctx.fillStyle = '#1e88e5';
+  // 黑白模式：蓝块与橙块在灰阶下会撞成同一个灰，这里改纸白格 + 墨框 + 墨字，
+  // 与「听发音」的墨块反白形成一浅一深两种样式，功能区分保住
+  ctx.fillStyle = tone(inkCard('#1e88e5'));
   roundRectPath(ctx, cx - s / 2, cy - s / 2, s, s, s * 0.28);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  if (settings.ink()) {
+    ctx.lineWidth = inkLineWidth(2);
+    ctx.strokeStyle = tone(inkText('#1e88e5'));
+    roundRectPath(ctx, cx - s / 2, cy - s / 2, s, s, s * 0.28);
+    ctx.stroke();
+  }
+  ctx.fillStyle = tone(inkText('#ffffff'));
   ctx.font = '' + (s * 0.32) + 'px ' + (SPELL_FONT || 'sans-serif');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2189,10 +2553,10 @@ function drawToast() {
   const w = Math.min(W - 48, tw + 32);
   const x = W / 2 - w / 2;
   const y = CONTENT_BOTTOM - h - 48;
-  ctx.fillStyle = 'rgba(60,40,20,0.88)';
+  ctx.fillStyle = tone('rgba(60,40,20,0.88)');
   roundRectPath(ctx, x, y, w, h, 18);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(toastText, W / 2, y + h / 2 + 1, w - 32);
@@ -2200,7 +2564,7 @@ function drawToast() {
 
 // 一级菜单：选择年级/册次（三~六年级共 6 册，卡片超出屏幕时可上下滑动）
 function drawGrade() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -2210,10 +2574,10 @@ function drawGrade() {
   drawBackButton(backBtn);
 
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.fillText('选择年级', W / 2, TITLE_Y);
 
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText('Join In 英语 · 三~六年级（' + GRADES.length + ' 册）', W / 2, SUB_Y);
 
@@ -2243,7 +2607,7 @@ function drawGrade() {
   ctx.restore();
 
   if (maxScroll > 0) {
-    ctx.fillStyle = '#a9713d';
+    ctx.fillStyle = tone('#a06a33');
     ctx.font = '13px sans-serif';
     ctx.fillText('上下滑动查看更多册次', W / 2, CONTENT_BOTTOM - 10);
   }
@@ -2275,6 +2639,11 @@ function startGradeLoad(id) {
     () => {
       setCurrentGrade(g.id);
       chapterScrollY = 0;
+      if (navPendingMinPair) {
+        navPendingMinPair = false;
+        enterMinPair(g.id);
+        return;
+      }
       if (navPendingChapter) {
         spellChapterId = navPendingChapter;
         navPendingChapter = null;
@@ -2293,30 +2662,30 @@ function startGradeLoad(id) {
 
 // 分包下载中：显示进度条（下载后由微信本地缓存，之后进入无需再等）
 function drawLoading() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   ctx.font = '' + Math.min(36, W * 0.095) + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.fillText('正在准备发音', W / 2, H * 0.32);
   ctx.font = Math.min(20, W * 0.05) + 'px sans-serif';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.fillText(loadingGradeName + ' · 首次进入需下载', W / 2, H * 0.40);
 
   const bw = Math.min(280, W - 80), bx = W / 2 - bw / 2, by = H * 0.48, bh = 16;
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, bx, by, bw, bh, 8);
   ctx.fill();
   const p = Math.max(0, Math.min(100, loadingProgress));
   const fw = Math.max(2, bw * p / 100);
   if (p > 0) {
-    ctx.fillStyle = '#ff7a18';
+    ctx.fillStyle = tone('#ff7a18');
     roundRectPath(ctx, bx, by, Math.min(fw, bw), bh, Math.min(8, fw / 2));
     ctx.fill();
   }
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '16px sans-serif';
   ctx.fillText(Math.round(p) + '%', W / 2, H * 0.56);
   ctx.font = '14px sans-serif';
@@ -2325,16 +2694,16 @@ function drawLoading() {
 
 // 下载失败：可重试，也可直接进入（发音自动回退为逐字母拼读，不阻塞玩法）
 function drawLoadFail() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   ctx.font = '' + Math.min(34, W * 0.09) + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.fillText('发音下载失败', W / 2, H * 0.24);
   ctx.font = Math.min(16, W * 0.042) + 'px sans-serif';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.fillText(loadingErrMsg, W / 2, H * 0.32);
   ctx.fillText('可重试，或先进入（发音改为逐字母拼读）', W / 2, H * 0.38);
 
@@ -2349,7 +2718,7 @@ function drawLoadFail() {
 
 // 二级菜单：选择章节（含“全部章节”），列表支持上下拖动滚动
 function drawChapter() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -2360,10 +2729,10 @@ function drawChapter() {
 
   let titleSize = TYPE_T1;
   ctx.font = '' + titleSize + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.fillText(BOOK.title, W / 2, TITLE_Y);
 
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText(sightFlow ? '选择单元：只练这个单元里能分块的词' : '选择章节开始练习', W / 2, SUB_Y);
 
@@ -2450,7 +2819,7 @@ function enterMode(mode, chapterId) {
 }
 
 function drawSpellMode() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -2463,7 +2832,7 @@ function drawSpellMode() {
   // 标题
   let titleSize = TYPE_T1;
   ctx.font = '' + titleSize + 'px sans-serif';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.fillText('选择练习模式', W / 2, TITLE_Y);
 
   // 模式卡片：前 4 张全宽一条一条排（主流程），后 4 张两两成排（半宽小卡，省高度）
@@ -2517,6 +2886,195 @@ function drawSpellMode() {
   });
 }
 
+// ============ 听音辨音（minpair）============
+// 最小对立对：两个词只差一个音素（如 hat/hot）。听一个词的发音，2 选 1 选出听到的词。
+// 题目来自 data/minimal_pairs.js（离线生成，按册分组）；全部词都在该册发音表内，可播真实音频。
+let mpGrade = 'g3';              // 当前辨音册次
+let mpQueue = [];                // 本轮题目 [{a,b,cnA,cnB,diff,vowel,answer}]
+let mpIdx = 0;                   // 当前题号
+let mpAnswer = null;             // 当前题的正确答案词
+let mpPicked = '';               // 本已选的词（'' 未选）
+let mpRight = false;             // 本是否答对
+let mpChoiceRects = [];          // 两个候选按钮命中区 [{rect, word}]
+let mpBackBtn = null;
+let mpReplayBtn = null;          // 重听按钮
+let mpNextBtn = null;            // 下一题 / 换一组
+
+function shuffleMP(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function enterMinPair(gid) {
+  mpGrade = BOOKS[gid] ? gid : 'g3';
+  const data = MIN_PAIRS[mpGrade];
+  const pairs = data ? data.pairs : [];
+  // 教学价值最高的元音对立优先，且只用 easy（音素<=3）入门；不足再补其它难度
+  let pool = pairs.filter((p) => p.level === 'easy' && p.vowel);
+  if (pool.length < 6) pool = pairs.filter((p) => p.level === 'easy');
+  if (pool.length < 6) pool = pairs.slice();
+  mpQueue = shuffleMP(pool).slice(0, 10).map((p) => {
+    const flip = Math.random() < 0.5;   // 随机决定 a/b 谁当答案，避免位置固定
+    return {
+      a: p.a, b: p.b, cnA: p.cnA, cnB: p.cnB,
+      diff: p.diff, vowel: p.vowel,
+      answer: flip ? p.b : p.a,
+      cnAnswer: flip ? p.cnB : p.cnA
+    };
+  });
+  mpIdx = 0;
+  state = 'minpair';
+  mpDeal();
+}
+
+function mpDeal() {
+  mpPicked = '';
+  mpRight = false;
+  const q = mpQueue[mpIdx];
+  if (!q) return;
+  mpAnswer = q.answer;
+  // 进题播一次即可：speakWord 内部已有 onCanplay 兜底处理首帧静默
+  speakWord(mpAnswer, mpGrade);
+}
+
+function mpPick(word) {
+  if (mpPicked) return;           // 已答，等下一题
+  mpPicked = word;
+  mpRight = (word === mpAnswer);
+  const q = mpQueue[mpIdx];
+  const cn = q ? (q.cnAnswer || '') : '';
+  // 独立口径：只记辨音对错（玩法分布 + 今日词数），不动「累计认识词」和错词复习排期，
+  // 答错进独立的辨音错词表，混不进拼写错词本。
+  progress.recordMinPair(mpGrade, mpAnswer, cn, mpRight);
+  markDirty();
+}
+
+function mpNext() {
+  if (mpIdx + 1 >= mpQueue.length) {
+    mpQueue = shuffleMP(mpQueue); // 一轮做完，洗牌再来一组
+    mpIdx = 0;
+  } else {
+    mpIdx += 1;
+  }
+  mpDeal();
+  markDirty();
+}
+
+function drawMinPair() {
+  ctx.fillStyle = tone(bgGrad);
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  mpBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
+  drawBackButton(mpBackBtn);
+
+  const gradeTitle = (MIN_PAIRS[mpGrade] && MIN_PAIRS[mpGrade].title) || '听音辨音';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
+  ctx.font = '' + TYPE_T1 + 'px sans-serif';
+  ctx.fillText('听音辨音', W / 2, TITLE_Y);
+  ctx.fillStyle = tone('#a06a33');
+  ctx.font = TYPE_T2 + 'px sans-serif';
+  ctx.fillText(gradeTitle + ' · 选出你听到的单词', W / 2, SUB_Y);
+
+  const q = mpQueue[mpIdx];
+  if (!q) return;
+
+  // 进度点
+  const dotY = META_Y + 6;
+  const total = mpQueue.length;
+  const dw = Math.min(11, (W - 60) / total - 3);
+  const gapD = dw + 4;
+  const startX = W / 2 - (total * gapD - 4) / 2;
+  for (let i = 0; i < total; i++) {
+    ctx.beginPath();
+    ctx.fillStyle = tone(i < mpIdx ? '#2e7d32' : (i === mpIdx ? '#ff7a18' : 'rgba(160,90,51,0.25)'));
+    ctx.arc(startX + i * gapD + dw / 2, dotY, dw / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = tone('#a06a33');
+  ctx.font = TYPE_T3 + 'px sans-serif';
+  ctx.fillText('第 ' + (mpIdx + 1) + ' / ' + total + ' 题', W / 2, dotY + 22);
+
+  const cardW = Math.min(360, W - 40);
+  const leftX = W / 2 - cardW / 2;
+
+  // 中间：大喇叭重听按钮。整块（喇叭 + 候选 + 反馈位 + 按钮位）在进度行以下垂直居中；
+  // 反馈区与按钮区高度预先计入，答完前后位置不跳。
+  const speakerSize = 92;
+  const tileH = 116;
+  const blockH = speakerSize + 18 + 44 + tileH + 88 + 46;
+  const usableTop = dotY + 34;
+  const usableH = (H - SAFE_BOTTOM) - usableTop;
+  const speakerY = usableTop + Math.max(0, (usableH - blockH) / 2);
+  mpReplayBtn = { x: W / 2 - speakerSize / 2, y: speakerY, w: speakerSize, h: speakerSize };
+  drawSpeaker(mpReplayBtn);
+  ctx.fillStyle = tone('#a06a33');
+  ctx.font = TYPE_T3 + 'px sans-serif';
+  ctx.fillText('点喇叭再听一遍', W / 2, speakerY + speakerSize + 18);
+
+  // 两个候选卡（并排）；答完后正确绿、错误红，并标出差异音
+  const tileGap = 12;
+  const tileW = (cardW - tileGap) / 2;
+  const tileY = speakerY + speakerSize + 44;
+  mpChoiceRects = [];
+  const opts = [q.a, q.b];
+  opts.forEach((word, i) => {
+    const rect = { x: leftX + i * (tileW + tileGap), y: tileY, w: tileW, h: tileH };
+    let bg = surface(0.95), bd = 'rgba(255,122,24,0.45)';
+    if (mpPicked) {
+      if (word === q.answer) { bg = 'rgba(198,240,200,0.96)'; bd = '#2e7d32'; }
+      else if (word === mpPicked) { bg = 'rgba(255,205,205,0.96)'; bd = '#c0392b'; }
+    }
+    ctx.fillStyle = tone(bg);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+    ctx.fill();
+    ctx.lineWidth = mpPicked && word === mpAnswer ? 3 : 2;
+    ctx.strokeStyle = tone(bd);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+    ctx.stroke();
+    ctx.fillStyle = tone('#5a2d00');
+    ctx.font = '26px ' + (SPELL_FONT || 'sans-serif');
+    ctx.fillText(word, rect.x + rect.w / 2, rect.y + rect.h * 0.38);
+    ctx.fillStyle = tone('#a06a33');
+    ctx.font = TYPE_T3 + 'px sans-serif';
+    ctx.fillText((i === 0 ? q.cnA : q.cnB) || '', rect.x + rect.w / 2, rect.y + rect.h * 0.68);
+    mpChoiceRects.push({ rect: rect, word: word });
+  });
+
+  // 答完后的反馈条 + 下一题按钮
+  if (mpPicked) {
+    const fbY = tileY + tileH + 26;
+    if (mpRight) {
+      ctx.fillStyle = tone('#2e7d32');
+      ctx.font = '16px sans-serif';
+      ctx.fillText('✓ 答对了', W / 2, fbY);
+    } else {
+      ctx.fillStyle = tone('#c0392b');
+      ctx.font = '16px sans-serif';
+      ctx.fillText('✗ 是 ' + q.answer, W / 2, fbY);
+      ctx.fillStyle = tone('#8a5a2b');
+      ctx.font = TYPE_T3 + 'px sans-serif';
+      ctx.fillText('两词只差 ' + (q.diff ? q.diff.join(' / ') : '一个音'), W / 2, fbY + 24);
+    }
+    const btnW = 160, btnH = 44;
+    const btnY = Math.min(H - SAFE_BOTTOM - btnH - 12, fbY + 42);
+    mpNextBtn = { x: W / 2 - btnW / 2, y: btnY, w: btnW, h: btnH };
+    ctx.fillStyle = tone(inkKey('#ff7a18'));
+    roundRectPath(ctx, mpNextBtn.x, mpNextBtn.y, mpNextBtn.w, mpNextBtn.h, CARD_R_LG);
+    ctx.fill();
+    ctx.fillStyle = tone(inkKeyText('#ffffff'));
+    ctx.font = CARD_TITLE_SM + 'px sans-serif';
+    ctx.fillText(mpIdx + 1 >= mpQueue.length ? '换一组' : '下一题', W / 2, btnY + btnH / 2);
+  } else {
+    mpNextBtn = null;
+  }
+}
+
 // ============ 学习记录（today）============
 // 首页「今日学习」条点进来的详情页：今日 / 近 7 天 / 累计，底部一键去错词本。
 // 只读展示，不在这里做任何写操作，避免误触改数据。
@@ -2524,8 +3082,19 @@ function enterToday() {
   state = 'today';
 }
 
+// 学习时长展示：<60 秒按秒、<1 小时按分钟、否则小时+分
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return s + ' 秒';
+  const m = Math.round(s / 60);
+  if (m < 60) return m + ' 分钟';
+  const h = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  return h + ' 小时' + (mm > 0 ? ' ' + mm + ' 分' : '');
+}
+
 function drawToday() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2533,7 +3102,7 @@ function drawToday() {
   todayBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
   drawBackButton(todayBackBtn);
 
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('学习记录', W / 2, TITLE_Y);
 
@@ -2541,60 +3110,74 @@ function drawToday() {
   const cardX = 16;
   const cardW2 = W - 32;
 
-  // 今日卡：左边大数字，右边答对 / 连续
+  // 今日卡：左边大数字 + 今日新学，右边答对 / 连续 / 正确率
   const c1y = 76 + SAFE_TOP;
-  const c1h = (H >= 700) ? 100 : 86;
-  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  const c1h = (H >= 700) ? 108 : 90;
+  ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, cardX, c1y, cardW2, c1h, 18);
   ctx.fill();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#a98261';
+  ctx.fillStyle = tone('#b99274');
   ctx.font = '' + Math.min(14, W * 0.037) + 'px sans-serif';
   ctx.fillText('今天学了', cardX + 18, c1y + 24);
 
   const numFs = Math.min(40, W * 0.11);
-  ctx.fillStyle = td.words > 0 ? '#5a2d00' : '#c9a98f';
+  ctx.fillStyle = tone(td.words > 0 ? '#5a2d00' : '#b99274');
   ctx.font = '' + numFs + 'px sans-serif';
   const wTxt = String(td.words);
-  ctx.fillText(wTxt, cardX + 18, c1y + c1h * 0.64);
+  ctx.fillText(wTxt, cardX + 18, c1y + c1h * 0.56);
   const numW = measureTextCached(wTxt);
-  ctx.fillStyle = '#a06a33';
+  ctx.fillStyle = tone('#a06a33');
   ctx.font = '' + Math.min(16, W * 0.042) + 'px sans-serif';
-  ctx.fillText('词', cardX + 22 + numW, c1y + c1h * 0.7);
+  ctx.fillText('词', cardX + 22 + numW, c1y + c1h * 0.61);
+  // 今日新答对过的词数（第一次答对才算新学）+ 今日学习时长
+  ctx.fillStyle = tone((td.newWords > 0 || td.duration > 0) ? '#c85a0c' : '#b99274');
+  ctx.font = Math.min(12.5, W * 0.033) + 'px sans-serif';
+  let learnedLine = '新学 ' + (td.newWords || 0) + ' 词';
+  if (td.duration > 0) learnedLine += ' · 学习 ' + fmtDuration(td.duration);
+  ctx.fillText(learnedLine, cardX + 18, c1y + c1h - 14);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '' + Math.min(15, W * 0.04) + 'px sans-serif';
-  ctx.fillText(td.practice > 0 ? ('答对 ' + td.correct + ' / ' + td.practice) : '今天还没练', cardX + cardW2 - 18, c1y + c1h * 0.34);
-  ctx.fillText(td.streakDays > 0 ? ('连续 ' + td.streakDays + ' 天') : '连续 0 天', cardX + cardW2 - 18, c1y + c1h * 0.62);
+  ctx.fillText(td.practice > 0 ? ('答对 ' + td.correct + ' / ' + td.practice) : '今天还没练', cardX + cardW2 - 18, c1y + c1h * 0.28);
+  const streakTxt = td.streakDays > 0 ? ('连续 ' + td.streakDays + ' 天') : '连续 0 天';
+  ctx.fillText(streakTxt, cardX + cardW2 - 18, c1y + c1h * 0.55);
   if (td.practice > 0) {
-    ctx.fillStyle = '#b99274';
+    ctx.fillStyle = tone('#b99274');
     ctx.font = '' + Math.min(13, W * 0.034) + 'px sans-serif';
-    ctx.fillText('正确率 ' + td.acc + '%', cardX + cardW2 - 18, c1y + c1h * 0.86);
+    ctx.fillText('正确率 ' + td.acc + '%', cardX + cardW2 - 18, c1y + c1h * 0.80);
   }
 
-  // 底部按钮：先占位，再把中间的近 7 天卡片撑到剩下的空间
+  // 底部按钮：先占位，中间依次排「近 7 天 / 今日练习分布 / 累计」三块卡
   const reviewH = 46;
   const reviewY = CONTENT_BOTTOM - reviewH - 6;
-  const c3h = 52;
-  const c3y = reviewY - c3h - 6;
-  const c2y = c1y + c1h + 12;
-  const c2h = Math.max(132, c3y - 12 - c2y);
-  todayLayout = { c1y: c1y, c1h: c1h, c2y: c2y, c2h: c2h, c3y: c3y, c3h: c3h, reviewY: reviewY, reviewH: reviewH };
+  const c4h = 70;                  // 累计卡三行：练习/正确率、认识词/天数/时长、复习提醒
+  const c4y = reviewY - 8 - c4h;
+  const c2y = c1y + c1h + 10;
+  const availMid = c4y - 10 - c2y; // 「近 7 天 + 间隙 + 练习分布」可用总高
+  let c3h = Math.min(258, availMid - 10 - 112);   // 练习分布优先给够 9 格（3×3）
+  if (c3h < 150) c3h = Math.max(120, availMid - 110);
+  const c2h = Math.max(96, availMid - 10 - c3h);
+  const c3y = c2y + c2h + 10;
+  todayLayout = {
+    c1y: c1y, c1h: c1h, c2y: c2y, c2h: c2h, c3y: c3y, c3h: c3h,
+    c4y: c4y, c4h: c4h, reviewY: reviewY, reviewH: reviewH
+  };
 
   // 近 7 天柱状图
-  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, cardX, c2y, cardW2, c2h, 18);
   ctx.fill();
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#a98261';
+  ctx.fillStyle = tone('#b99274');
   ctx.font = '' + Math.min(14, W * 0.037) + 'px sans-serif';
   ctx.fillText('近 7 天', cardX + 18, c2y + 22);
 
   const recent = progress.getRecent(7);
-  const innerTop = c2y + 42;
-  const chartH = Math.max(40, c2h - 42 - 32);
+  const innerTop = c2y + 40;
+  const chartH = Math.max(40, c2h - 40 - 30);
   const colW = (cardW2 - 32) / 7;
   let maxW = 5;
   recent.forEach((d) => { if (d.words > maxW) maxW = d.words; });
@@ -2605,35 +3188,124 @@ function drawToday() {
     const isToday = (i === recent.length - 1);
     const bh = d.words > 0 ? Math.max(4, Math.round(chartH * d.words / maxW)) : 0;
     if (bh > 0) {
-      ctx.fillStyle = isToday ? '#ff7a18' : 'rgba(255,150,70,0.5)';
+      ctx.fillStyle = tone(isToday ? '#ff7a18' : 'rgba(255,150,70,0.5)');
       roundRectPath(ctx, cx - bw2 / 2, innerTop + chartH - bh, bw2, bh, 5);
       ctx.fill();
-      ctx.fillStyle = isToday ? '#c85a0c' : '#a98261';
+      ctx.fillStyle = tone(isToday ? '#c85a0c' : '#b99274');
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(String(d.words), cx, innerTop + chartH - bh - 9);
     }
     const p = String(d.day).split('-');
     const wd = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay();
-    ctx.fillStyle = isToday ? '#c85a0c' : '#b99274';
+    ctx.fillStyle = tone(isToday ? '#c85a0c' : '#b99274');
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(WD[wd], cx, innerTop + chartH + 15);
   });
 
-  // 累计
-  const st = progress.getStats();
-  const rate = st.practice > 0 ? Math.round(st.correct * 100 / st.practice) : 0;
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#8a5a2b';
-  ctx.font = '' + Math.min(14, W * 0.037) + 'px sans-serif';
-  ctx.fillText('累计 ' + st.practice + ' 次 · 答对 ' + st.correct + ' 次 · 正确率 ' + rate + '%', W / 2, c3y + 14);
-  ctx.fillStyle = '#b99274';
-  ctx.font = '' + Math.min(13, W * 0.034) + 'px sans-serif';
-  ctx.fillText(st.wrongKinds > 0 ? ('还有 ' + st.wrongKinds + ' 个错词待复习') : '暂时没有错词', W / 2, c3y + 36);
+  // 今日练习分布：六种玩法铺开成 2 列 × 3 行小卡，显示次数与正确率（未练也占位，方便对照）
+  ctx.fillStyle = tone(surface(0.95));
+  roundRectPath(ctx, cardX, c3y, cardW2, c3h, 18);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = tone('#b99274');
+  ctx.font = Math.min(14, W * 0.037) + 'px sans-serif';
+  ctx.fillText('今日练习分布', cardX + 18, c3y + 20);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = tone('#b99274');
+  ctx.font = Math.min(12.5, W * 0.033) + 'px sans-serif';
+  ctx.fillText('单词 ' + td.practice + ' 次 · 字母 ' + td.letterGames + ' 局', cardX + cardW2 - 18, c3y + 20);
 
-  todayReviewBtn = { x: cardX, y: reviewY, w: cardW2, h: reviewH };
+  // 今日练习分布：七种单词玩法 + 找字母 / 字母点点，共 9 格按 3 列 × 3 行铺开；
+  // 单词玩法显示次数与正确率，字母玩法显示局数与当日最高分；未练也占位，方便对照
+  const byMode = td.byMode || {};
+  const cells = progress.MODE_ORDER.filter((m) => m !== 'other').map((m) => {
+    const info = byMode[m] || { p: 0, c: 0, acc: 0 };
+    return {
+      key: m, name: progress.MODES[m], used: info.p > 0,
+      val: info.p > 0 ? (info.p + '次 ' + info.acc + '%') : '未练'
+    };
+  });
+  const lg = td.letters || {};
+  ['drop', 'dot'].forEach((kind) => {
+    const x = lg[kind] || { n: 0, s: 0, b: 0 };
+    cells.push({
+      key: kind, name: progress.LETTER_GAMES[kind], used: x.n > 0,
+      val: x.n > 0 ? (x.n + '局 ' + x.b + '分') : '未玩'
+    });
+  });
+  const cols = 3;
+  const rowsM = Math.ceil(cells.length / cols);
+  const gridPad = 14, gridGapX = 8, gridGapY = 8;
+  const cellW = (cardW2 - gridPad * 2 - gridGapX * (cols - 1)) / cols;
+  const availGridH = c3h - 34 - 12;
+  const cellH = Math.min(58, Math.max(30, Math.floor((availGridH - gridGapY * (rowsM - 1)) / rowsM)));
+  const gridTotalH = rowsM * cellH + gridGapY * (rowsM - 1);
+  const gridTop = c3y + 34 + Math.max(0, Math.floor((availGridH - gridTotalH) / 2));
+  if (todayLayout) {
+    todayLayout.grid = {
+      cols: cols, rows: rowsM, count: cells.length,
+      cellW: cellW, cellH: cellH, top: gridTop, gapX: gridGapX, gapY: gridGapY, pad: gridPad
+    };
+  }
+  cells.forEach((cell, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const x = cardX + gridPad + col * (cellW + gridGapX);
+    const y = gridTop + row * (cellH + gridGapY);
+    ctx.fillStyle = tone(cell.used ? 'rgba(255,244,232,0.95)' : 'rgba(255,249,242,0.7)');
+    roundRectPath(ctx, x, y, cellW, cellH, 10);
+    ctx.fill();
+    if (cell.used) {
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+      roundRectPath(ctx, x, y, cellW, cellH, 10);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = tone(cell.used ? '#5a2d00' : '#b99274');
+    ctx.font = 'bold ' + Math.min(12.5, W * 0.033) + 'px sans-serif';
+    ctx.fillText(cell.name, x + cellW / 2, y + cellH * 0.36);
+    ctx.fillStyle = tone(cell.used ? '#c85a0c' : '#cdb6a0');
+    ctx.font = Math.min(11.5, W * 0.031) + 'px sans-serif';
+    ctx.fillText(cell.val, x + cellW / 2, y + cellH * 0.68);
+  });
+
+  // 累计卡：练习总量 / 累计认识词数 / 累计学习天数与时长 / 到期复习
+  const st = progress.getStats();
+  const rvNow = progress.getReviewSummary();
+  const rate = st.practice > 0 ? Math.round(st.correct * 100 / st.practice) : 0;
+  ctx.fillStyle = tone(surface(0.95));
+  roundRectPath(ctx, cardX, c4y, cardW2, c4h, 16);
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = tone('#8a5a2b');
+  ctx.font = '' + Math.min(14, W * 0.037) + 'px sans-serif';
+  ctx.fillText('累计 ' + st.practice + ' 次 · 答对 ' + st.correct + ' 次 · 正确率 ' + rate + '%', W / 2, c4y + 16);
+  ctx.fillStyle = tone('#a06a33');
+  ctx.font = '' + Math.min(12.5, W * 0.033) + 'px sans-serif';
+  ctx.fillText('累计认识 ' + (st.known || 0) + ' 词 · 学习 ' + (st.activeDays || 0) + ' 天 · 时长 ' + fmtDuration(st.durationSec || 0), W / 2, c4y + 35);
+  ctx.fillStyle = tone('#b99274');
+  ctx.fillText(rvNow.due > 0 ? ('今日 ' + rvNow.due + ' 个错词到期复习') : (st.wrongKinds > 0 ? '错词还没到复习日' : '暂时没有错词'), W / 2, c4y + 54);
+
+  // 底部两个按钮：左「查看错词本 / 去练一练」、右「分享周报」
+  const halfGap = 10;
+  const halfW = (cardW2 - halfGap) / 2;
+  todayReviewBtn = { x: cardX, y: reviewY, w: halfW, h: reviewH };
+  todayShareBtn = { x: cardX + halfW + halfGap, y: reviewY, w: halfW, h: reviewH };
+  // 有错词就去错词本（复习按钮在那里按到期筛选）；一件错词都没有才引导去练习
   drawButton(todayReviewBtn, st.wrongKinds > 0 ? '查看错词本' : '去练一练');
+  // 分享按钮用白底橙字，与主按钮区分
+  ctx.fillStyle = tone(surface(0.95));
+  roundRectPath(ctx, todayShareBtn.x, todayShareBtn.y, todayShareBtn.w, todayShareBtn.h, 20);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = tone('#ff7a18');
+  roundRectPath(ctx, todayShareBtn.x, todayShareBtn.y, todayShareBtn.w, todayShareBtn.h, 20);
+  ctx.stroke();
+  ctx.fillStyle = tone('#ff7a18');
+  ctx.font = '20px sans-serif';
+  ctx.fillText('分享周报', todayShareBtn.x + todayShareBtn.w / 2, reviewY + reviewH / 2);
 }
 
 // ============ 错词本 / 学习统计（progress）============
@@ -2644,10 +3316,15 @@ function enterProgress(from) {
   state = 'progress';
 }
 
-// 从错词本进入复习：把错词当作 spellList 复用拼写练习流程，结束后回到错词本而非章节页。
+// 从错词本进入复习：只复习「今天到期」的错词（间隔重复），复用拼写流程，结束后回错词本。
+// 没有到期词时不进入（用 toast 告知），避免把还没到复习日的词提前反复练。
 function startReviewWrong() {
-  const wrong = progress.getWrongWords();
-  if (!wrong.length) return;
+  const due = progress.getDueWords();
+  if (!due.length) {
+    showToast('今天没有到期的错词');
+    return;
+  }
+  const wrong = due;
   spellList = shuffled(wrong.map((w) => ({ en: w.en, cn: w.cn })));
   spellChapterName = '错词复习';
   spellFromReview = true;
@@ -2661,7 +3338,7 @@ function startReviewWrong() {
 }
 
 function drawProgress() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2669,34 +3346,38 @@ function drawProgress() {
   progressBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
   drawBackButton(progressBackBtn);
 
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('错词本', W / 2, TITLE_Y);
 
   const st = progress.getStats();
   const rate = st.practice > 0 ? Math.round(st.correct * 100 / st.practice) : 0;
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = Math.min(15, W * 0.04) + 'px sans-serif';
   ctx.fillText('练习 ' + st.practice + ' 次 · 答对 ' + st.correct + ' 次 · 正确率 ' + rate + '%', W / 2, SUB_Y);
 
   const wrong = progress.getWrongWords();
+  const review = progress.getReviewSummary();
   ctx.font = Math.min(13, W * 0.034) + 'px sans-serif';
-  ctx.fillText('待复习错词：' + wrong.length + ' 个', W / 2, META_Y);
+  let metaLine = '共 ' + review.total + ' 个错词 · 今日到期 ' + review.due + ' 个';
+  const mpWrongN = progress.getMpWrongWords().length;
+  if (mpWrongN) metaLine += ' · 辨音错词 ' + mpWrongN + ' 个';
+  ctx.fillText(metaLine, W / 2, META_Y);
 
-  // 两个操作按钮：复习 / 清除
+  // 两个操作按钮：复习今日到期 / 清除
   const bw = Math.min(150, (W - 60) / 2);
   const by = 126 + SAFE_TOP;
   progressReviewBtn = { x: W / 2 - bw - 6, y: by, w: bw, h: 44 };
   progressClearBtn = { x: W / 2 + 6, y: by, w: bw, h: 44 };
-  drawButton(progressReviewBtn, wrong.length ? '复习错词' : '暂无错词');
-  ctx.fillStyle = progressClearArmed ? '#fff3e0' : 'rgba(255,255,255,0.94)';
+  drawButton(progressReviewBtn, review.due ? ('复习 ' + review.due + ' 个') : '暂无到期');
+  ctx.fillStyle = tone(progressClearArmed ? '#fff3e0' : surface(0.95));
   roundRectPath(ctx, progressClearBtn.x, progressClearBtn.y, progressClearBtn.w, progressClearBtn.h, 20);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = progressClearArmed ? '#c0392b' : 'rgba(120,80,40,0.35)';
+  ctx.strokeStyle = tone(progressClearArmed ? '#c0392b' : 'rgba(120,80,40,0.35)');
   roundRectPath(ctx, progressClearBtn.x, progressClearBtn.y, progressClearBtn.w, progressClearBtn.h, 20);
   ctx.stroke();
-  ctx.fillStyle = progressClearArmed ? '#c0392b' : '#8a5a2b';
+  ctx.fillStyle = tone(progressClearArmed ? '#c0392b' : '#8a5a2b');
   ctx.font = '17px sans-serif';
   ctx.fillText(progressClearArmed ? '再点一次确认' : '清除记录',
     progressClearBtn.x + progressClearBtn.w / 2, progressClearBtn.y + progressClearBtn.h / 2);
@@ -2712,7 +3393,7 @@ function drawProgress() {
   if (progressScrollY > maxScroll) progressScrollY = maxScroll;
 
   if (!wrong.length) {
-    ctx.fillStyle = '#a98261';
+    ctx.fillStyle = tone('#b99274');
     ctx.font = Math.min(15, W * 0.04) + 'px sans-serif';
     ctx.fillText('还没有错词，继续练习吧！', W / 2, progressListTop + 40);
     return;
@@ -2722,23 +3403,136 @@ function drawProgress() {
   ctx.beginPath();
   ctx.rect(0, progressListTop, W, listH);
   ctx.clip();
+  const todayKeyNow = progress.dayKey();
   wrong.forEach((w, i) => {
     const x = 20, y = progressListTop + i * rowH - progressScrollY;
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = tone(surface(0.95));
     roundRectPath(ctx, x, y + 4, W - 40, rowH - 8, 12);
     ctx.fill();
+    // 到期词左侧橙色小圆点，未到期灰色：让家长一眼看出今天该复习哪些
+    const isDue = !w.due || w.due <= todayKeyNow;
+    ctx.fillStyle = tone(isDue ? '#ff7a18' : 'rgba(160,130,100,0.35)');
+    ctx.beginPath();
+    ctx.arc(x + 12, y + rowH / 2, 4, 0, Math.PI * 2);
+    ctx.fill();
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#5a2d00';
+    ctx.fillStyle = tone('#5a2d00');
     ctx.font = '20px ' + (SPELL_FONT || 'sans-serif');
-    ctx.fillText(w.en, x + 16, y + rowH / 2);
+    ctx.fillText(w.en, x + 24, y + rowH / 2);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = Math.min(16, W * 0.042) + 'px sans-serif';
     const cn = String(w.cn).slice(0, 8);
     ctx.fillText(cn + ' ×' + w.n, W - 36, y + rowH / 2);
     ctx.textAlign = 'center';
   });
   ctx.restore();
+}
+
+// ============ 家长设置（settings）============
+// 音量 / 语速 / 拼读节奏 / 护眼配色 / 恢复默认。所有档位来自 utils/settings，点对行即循环切档。
+function enterSettings(from) {
+  settingsFrom = from || 'nav';
+  state = 'settings';
+}
+
+function drawSettings() {
+  ctx.fillStyle = tone(bgGrad);
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  settingsBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
+  drawBackButton(settingsBackBtn);
+
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
+  ctx.font = '' + TYPE_T1 + 'px sans-serif';
+  ctx.fillText('家长设置', W / 2, TITLE_Y);
+  ctx.fillStyle = tone('#b99274');
+  ctx.font = TYPE_T3 + 'px sans-serif';
+  ctx.fillText('点选项直接生效', W / 2, SUB_Y);
+
+  const g = settings.get();
+  const blocks = [
+    { key: 'volumeIdx', name: '音量', hint: '读字母与单词的声音大小', labels: settings.LABELS.volume, cur: g.volumeIdx },
+    { key: 'rateIdx', name: '语速', hint: '发音快慢', labels: settings.LABELS.rate, cur: g.rateIdx },
+    { key: 'gapIdx', name: '拼读节奏', hint: '逐字母拼读时字母间的停顿', labels: settings.LABELS.gap, cur: g.gapIdx },
+    { key: 'theme', name: '护眼模式', hint: '护眼柔绿，黑白如纸', labels: settings.THEME_LABELS, cur: g.theme }
+  ];
+
+  const cardX = 16;
+  const cardW = W - 32;
+  const cardH = 120;
+  const cardGap = 14;
+  const optH = 40;
+  const top = Math.max(TITLE_Y + 52, 96 + SAFE_TOP);
+  settingsRowsBtns = [];
+  settingsOptsBtns = [];
+  blocks.forEach((b, i) => {
+    const y = top + i * (cardH + cardGap);
+    ctx.fillStyle = tone(surface(0.95));
+    roundRectPath(ctx, cardX, y, cardW, cardH, CARD_R_SM);
+    ctx.fill();
+    ctx.lineWidth = CARD_BD_SM;
+    ctx.strokeStyle = tone('rgba(255,122,24,0.18)');
+    roundRectPath(ctx, cardX, y, cardW, cardH, CARD_R_SM);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = tone('#5a2d00');
+    ctx.font = CARD_TITLE_SM + 'px sans-serif';
+    ctx.fillText(b.name, cardX + 16, y + 28);
+    ctx.fillStyle = tone('#b99274');
+    ctx.font = TYPE_T3 + 'px sans-serif';
+    ctx.fillText(b.hint, cardX + 16, y + 51);
+
+    // 选项全部铺开：选中橙色实心，未选浅底描边
+    const labels = b.labels;
+    const padX = 14, gapX = 8;
+    const innerW = cardW - padX * 2;
+    const optW = (innerW - gapX * (labels.length - 1)) / labels.length;
+    const optY = y + cardH - 12 - optH;
+    labels.forEach((lb, j) => {
+      const rect = { x: cardX + padX + j * (optW + gapX), y: optY, w: optW, h: optH };
+      const on = j === b.cur;
+      ctx.fillStyle = tone(on ? inkCard('#ff7a18') : 'rgba(255,243,230,0.96)');
+      roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+      ctx.fill();
+      if (!on) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+        roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+        ctx.stroke();
+      } else if (settings.ink()) {
+        // 黑白模式：选中档是纸白块，必须补一圈墨线才不跟卡片底糊在一起
+        ctx.lineWidth = inkLineWidth(1.5);
+        ctx.strokeStyle = tone(inkText('rgba(255,255,255,0.6)'));
+        roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+        ctx.stroke();
+      }
+      ctx.fillStyle = tone(on ? inkText('#ffffff') : '#8a5a2b');
+      ctx.font = TYPE_T2 + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(lb, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+      settingsOptsBtns.push({ field: b.key, idx: j, rect: rect });
+    });
+    settingsRowsBtns.push({ key: b.key, rect: { x: cardX, y: y, w: cardW, h: cardH } });
+  });
+
+  // 恢复默认：跟在最后一块下方
+  const resetY = top + blocks.length * cardH + (blocks.length - 1) * cardGap + 14;
+  settingsResetBtn = { x: cardX, y: resetY, w: cardW, h: 46 };
+  ctx.fillStyle = tone(surface(0.95));
+  roundRectPath(ctx, settingsResetBtn.x, settingsResetBtn.y, settingsResetBtn.w, settingsResetBtn.h, CARD_R_LG);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = tone('rgba(120,80,40,0.35)');
+  roundRectPath(ctx, settingsResetBtn.x, settingsResetBtn.y, settingsResetBtn.w, settingsResetBtn.h, CARD_R_LG);
+  ctx.stroke();
+  ctx.fillStyle = tone('#8a5a2b');
+  ctx.font = CARD_TITLE_SM + 'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('恢复默认', W / 2, settingsResetBtn.y + settingsResetBtn.h / 2);
 }
 
 // 单词拼写配置页（spellConfig）：练习方式（听音拼单词 / 中文转单词）+ 干扰强度（无 / 一倍 / 两倍）
@@ -2754,7 +3548,7 @@ function enterDotConfig() {
 
 // 字母点点二级页：2×2 时间选项 + 开始按钮（沿用配置页单选卡片与开始按钮的同族视觉）
 function drawDotConfig() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2764,10 +3558,10 @@ function drawDotConfig() {
   drawBackButton(dotConfigBack);
 
   // 标题
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('字母点点', W / 2, TITLE_Y);
-  ctx.fillStyle = '#b06a2b';
+  ctx.fillStyle = tone('#a06a33');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText('选择单局用时，限时内清空整屏字母', W / 2, SUB_Y);
 
@@ -2799,10 +3593,10 @@ function drawDotConfig() {
   // 开始按钮：与上方选项同族（圆角 16、实心橙、白字居中）
   const btnH = 58;
   dotConfigStart = { x: W / 2 - cardW / 2, y: gy + 2 * (mH + gGap) + 24, w: cardW, h: btnH };
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
   roundRectPath(ctx, dotConfigStart.x, dotConfigStart.y, dotConfigStart.w, dotConfigStart.h, 16);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '30px sans-serif';
@@ -2811,16 +3605,16 @@ function drawDotConfig() {
 
 // 单选卡片：选中态橙色实心 + 右侧对勾；未选中态白底橙边
 function drawSelectCard(rect, title, sub, active, titleFs) {
-  ctx.fillStyle = active ? '#ff7a18' : 'rgba(255,255,255,0.97)';
+  ctx.fillStyle = tone(active ? inkCard('#ff7a18') : surface(0.98));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.fill();
-  ctx.lineWidth = CARD_BD_SM;
-  ctx.strokeStyle = active ? 'rgba(255,255,255,0.6)' : 'rgba(255,122,24,0.5)';
+  ctx.lineWidth = inkLineWidth(CARD_BD_SM);
+  ctx.strokeStyle = tone(active ? inkText('rgba(255,255,255,0.6)') : 'rgba(255,122,24,0.45)');
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = active ? '#ffffff' : '#5a2d00';
+  ctx.fillStyle = tone(active ? inkText('#ffffff') : '#5a2d00');
   // 标题字号：未传入时按卡片高估算；传入则统一用页面级 titleFs，保证上下两排字号一致
   let fs = (titleFs !== undefined) ? titleFs : Math.min(CARD_TITLE_SM, rect.h * 0.5);
   ctx.font = '' + fs + 'px sans-serif';
@@ -2833,7 +3627,7 @@ function drawSelectCard(rect, title, sub, active, titleFs) {
   if (sub) {
     const titleY = rect.y + rect.h / 2 - rect.h * 0.13;
     ctx.fillText(title, rect.x + rect.w / 2, titleY);
-    ctx.fillStyle = active ? 'rgba(255,255,255,0.92)' : '#9a6a3a';
+    ctx.fillStyle = tone(active ? 'rgba(255,255,255,0.92)' : '#a06a33');
     const subFs = TYPE_T3;
     ctx.font = subFs + 'px sans-serif';
     ctx.fillText(sub, rect.x + rect.w / 2, rect.y + rect.h / 2 + rect.h * 0.2);
@@ -2843,7 +3637,7 @@ function drawSelectCard(rect, title, sub, active, titleFs) {
 }
 
 function drawSpellConfig() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2853,10 +3647,10 @@ function drawSpellConfig() {
   drawBackButton(spellConfigBack);
 
   // 标题
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText(sightFlow ? '拼写 · 整体认读' : '单词拼写', W / 2, TITLE_Y);
-  ctx.fillStyle = '#b06a2b';
+  ctx.fillStyle = tone('#a06a33');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText(sightFlow ? '按读音块一块一块拼，长词也拆得开' : '先听音拼，卡住再点「看中文」', W / 2, SUB_Y);
 
@@ -2866,7 +3660,7 @@ function drawSpellConfig() {
   // 干扰强度：三张上下卡片（无干扰 / 一倍字母干扰 / 两倍字母干扰）
   const titleFs = Math.min(CARD_TITLE_SM, 64 * 0.46);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '' + TYPE_T3 + 'px sans-serif';
   ctx.fillText('干扰强度', 14 + (W - cardW) / 2, META_Y);
   ctx.textAlign = 'center';
@@ -2893,10 +3687,10 @@ function drawSpellConfig() {
   // 开始按钮：与上方选项同族（圆角 16、实心橙、白字居中），作为进入动作的确认
   const btnH = 58;
   spellConfigStart = { x: W / 2 - cardW / 2, y: dY + 3 * (dH + dGap) + 18, w: cardW, h: btnH };
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
   roundRectPath(ctx, spellConfigStart.x, spellConfigStart.y, spellConfigStart.w, spellConfigStart.h, 16);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '30px sans-serif';
@@ -2905,7 +3699,7 @@ function drawSpellConfig() {
 
 // 单词表查阅页：列出该单元（或全部章节）下的所有单词，提供中英文与发音喇叭
 function drawWordList() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -2916,7 +3710,7 @@ function drawWordList() {
   drawBackButton(wordListBackBtn);
 
   // 标题（英文单元名比中文长，按宽度收字号，别顶出屏幕）
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   const wlTitle = wordListName + ' · 全部单词';
   let wlPx = TYPE_T1;
   ctx.font = '' + wlPx + 'px sans-serif';
@@ -2947,7 +3741,7 @@ function drawWordList() {
     if (y + rowH < listTop || y > listBottom) return; // 不可见行跳过
     const rx = 16, rw = W - 32;
     // 行背景卡片
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fillStyle = tone(surface(0.95));
     roundRectPath(ctx, rx, y, rw, rowH, 14);
     ctx.fill();
     // 英文（粗体）——右侧留出两个喇叭的宽度，避免长单词压到喇叭
@@ -2955,7 +3749,7 @@ function drawWordList() {
     const textRight = W - 32 - (btnSize * 2 + btnGap + 8);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     const units = flatUnits(it.en);
     const maxTextW = textRight - (rx + 16);
     let enFont = Math.min(24, W * 0.062);
@@ -2976,27 +3770,27 @@ function drawWordList() {
       const isLetter = /[a-z]/i.test(ch);
       if (units[k].chunkStart && k > 0) {
         cx2 += chunkGap;
-        ctx.fillStyle = 'rgba(46,125,50,0.22)';
+        ctx.fillStyle = tone('rgba(46,125,50,0.22)');
         ctx.beginPath();
         ctx.arc(cx2 - chunkGap / 2, y + 22 + enFont * 0.30, Math.max(1.2, enFont * 0.07), 0, Math.PI * 2);
         ctx.fill();
       }
       const cw = measureTextCached(ch);
       if (listReadKey === enKey && listReadIdx >= 0 && isLetter && letterPos === listReadIdx) {
-        ctx.fillStyle = 'rgba(30,136,229,0.16)';
+        ctx.fillStyle = tone('rgba(30,136,229,0.16)');
         roundRectPath(ctx, cx2 - 1, y + 22 - enFont * 0.62, cw + 2, enFont * 1.24, 4);
         ctx.fill();
-        ctx.fillStyle = '#1565c0';
+        ctx.fillStyle = tone('#1565c0');
       } else {
         // 例外块（school 的 ch 读 /k/）换琥珀色：孩子一眼看到「这一块特殊」
-        ctx.fillStyle = units[k].exc ? '#c2410c' : '#2e7d32';
+        ctx.fillStyle = tone(units[k].exc ? '#c85a0c' : '#2e7d32');
       }
       if (isLetter) letterPos += 1;
       ctx.fillText(ch, cx2, y + 22);
       cx2 += cw;
     }
     // 中文释义（小一号）
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = '18px sans-serif';
     ctx.fillText(it.cn, rx + 16, y + 43, textRight - (rx + 16));
     // 右侧两个同款圆喇叭并排：听发音（声波）+ 读字母（abc）
@@ -3014,7 +3808,7 @@ function drawWordList() {
   // 滚动到底提示
   if (maxScroll > 0) {
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(138,90,43,0.6)';
+    ctx.fillStyle = tone('rgba(138,90,43,0.6)');
     ctx.font = '14px sans-serif';
     ctx.fillText('上滑查看更多', W / 2, CONTENT_BOTTOM - 8);
   }
@@ -3039,11 +3833,11 @@ function drawLexChips(y) {
   const r = 10;
   labels.forEach((it) => {
     const on = (lexBookId || '') === it.id;
-    ctx.fillStyle = on ? '#ff7a18' : 'rgba(255,255,255,0.82)';
+    ctx.fillStyle = tone(on ? inkCard('#ff7a18') : surface(0.82));
     roundRectPath(ctx, x, y, it.w, LEX_CHIP_H, r);
     ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = on ? '#ff7a18' : 'rgba(255,122,24,0.35)';
+    ctx.lineWidth = inkLineWidth(1.6);
+    ctx.strokeStyle = tone(on ? inkText('#ff7a18') : 'rgba(255,122,24,0.45)');
     roundRectPath(ctx, x, y, it.w, LEX_CHIP_H, r);
     ctx.stroke();
 
@@ -3051,7 +3845,7 @@ function drawLexChips(y) {
     ctx.textBaseline = 'middle';
     const fs = Math.floor(Math.min(13, it.w / (it.text.length * 0.72), 15));
     ctx.font = Math.max(9, fs) + 'px sans-serif';
-    ctx.fillStyle = on ? '#ffffff' : '#a06a33';
+    ctx.fillStyle = tone(on ? inkText('#ffffff') : '#a06a33');
     ctx.fillText(it.text, x + it.w / 2, y + LEX_CHIP_H / 2);
 
     lexBookChips.push({ id: it.id, rect: { x: x, y: y, w: it.w, h: LEX_CHIP_H } });
@@ -3066,7 +3860,7 @@ function drawMarqueeRight(text, rightX, centerY, maxW, fontPx, color) {
   const tw = measureTextCached(text);
   if (tw <= maxW) {
     ctx.textAlign = 'right';
-    ctx.fillStyle = color;
+    ctx.fillStyle = tone(color);
     ctx.fillText(text, rightX, centerY);
     return false;
   }
@@ -3079,7 +3873,7 @@ function drawMarqueeRight(text, rightX, centerY, maxW, fontPx, color) {
   ctx.rect(left - 2, centerY - 10, maxW + 4, 20);
   ctx.clip();
   ctx.textAlign = 'left';
-  ctx.fillStyle = color;
+  ctx.fillStyle = tone(color);
   ctx.fillText(text, left - off, centerY);
   ctx.fillText(text, left - off + span, centerY);
   ctx.restore();
@@ -3091,7 +3885,7 @@ function drawMarqueeLeft(text, leftX, centerY, maxW, fontPx, color) {
   ctx.font = fontPx + 'px sans-serif';
   const tw = measureTextCached(text);
   ctx.textAlign = 'left';
-  ctx.fillStyle = color;
+  ctx.fillStyle = tone(color);
   if (tw <= maxW) { ctx.fillText(text, leftX, centerY); return false; }
   const speed = 24;                        // px/s
   const hold = 1200;                       // 先停一会儿让人看清开头
@@ -3110,7 +3904,7 @@ function drawMarqueeLeft(text, leftX, centerY, maxW, fontPx, color) {
 }
 
 function drawLexicon() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   lexMarquee = false;          // 有标题要滚动时，下面会重新置 true 并申请下一帧
 
@@ -3119,7 +3913,7 @@ function drawLexicon() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('词典', W / 2, TITLE_Y);
 
@@ -3127,17 +3921,17 @@ function drawLexicon() {
   const boxX = 16, boxW = W - 32, boxH = 46;
   const boxY = Math.max(Math.round(H * 0.115), TITLE_Y + 40);
   lexSearchBox = { x: boxX, y: boxY, w: boxW, h: boxH };
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, boxX, boxY, boxW, boxH, 14);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = lexTyping ? 'rgba(255,122,24,0.9)' : 'rgba(255,122,24,0.28)';
+  ctx.strokeStyle = tone(lexTyping ? 'rgba(255,122,24,0.9)' : 'rgba(255,122,24,0.18)');
   roundRectPath(ctx, boxX, boxY, boxW, boxH, 14);
   ctx.stroke();
 
   // 放大镜
   const magX = boxX + 22, magY = boxY + boxH / 2;
-  ctx.strokeStyle = '#b99274';
+  ctx.strokeStyle = tone('#b99274');
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(magX, magY - 1.5, 7, 0, Math.PI * 2);
@@ -3153,14 +3947,14 @@ function drawLexicon() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   if (lexQuery) {
-    ctx.fillStyle = '#4a2a0a';
+    ctx.fillStyle = tone('#5a2d00');
     ctx.font = Math.floor(Math.min(20, W * 0.052)) + 'px sans-serif';
     let q = lexQuery;
     while (q.length > 1 && measureTextCached(q) > textRight - textX) q = q.slice(0, -1);
     if (q !== lexQuery) q = q.slice(0, -1) + '…';
     ctx.fillText(q, textX, magY);
   } else {
-    ctx.fillStyle = '#c0a486';
+    ctx.fillStyle = tone('#b99274');
     ctx.font = Math.floor(Math.min(18, W * 0.047)) + 'px sans-serif';
     ctx.fillText('输入中文或英文查找', textX, magY);
   }
@@ -3170,11 +3964,11 @@ function drawLexicon() {
   if (lexQuery) {
     const r = 15;
     const bx = boxX + boxW - 26, by = magY;
-    ctx.fillStyle = 'rgba(160,106,51,0.14)';
+    ctx.fillStyle = tone('rgba(160,106,51,0.14)');
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#a06a33';
+    ctx.strokeStyle = tone('#a06a33');
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(bx - 5, by - 5); ctx.lineTo(bx + 5, by + 5);
@@ -3193,7 +3987,7 @@ function drawLexicon() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = Math.floor(Math.min(13, W * 0.034)) + 'px sans-serif';
-  ctx.fillStyle = '#b99274';
+  ctx.fillStyle = tone('#b99274');
   const scope = lexBookId ? shortGrade((GRADES.find((g) => g.id === lexBookId) || {}).title || '') : '六册全部单元';
   const countText = lexQuery
     ? '命中 ' + lexRows.length + ' / ' + lexScopedTotal() + ' 词 · 按首字母'
@@ -3212,7 +4006,7 @@ function drawLexicon() {
 
   if (!lexRows.length) {
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(138,90,43,0.75)';
+    ctx.fillStyle = tone('rgba(138,90,43,0.75)');
     ctx.font = Math.floor(Math.min(16, W * 0.042)) + 'px sans-serif';
     ctx.fillText('没找到「' + lexQuery + '」，换个词试试', W / 2, lexListTop + 60);
     return;
@@ -3235,7 +4029,7 @@ function drawLexicon() {
   lexRows.forEach((it, i) => {
     const y = lexListTop + i * (rowH + gap) - lexScrollY;
     if (y + rowH < lexListTop || y > lexListBottom) return;   // 不可见行直接跳过
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fillStyle = tone(surface(0.95));
     roundRectPath(ctx, rx, y, rw, rowH, 14);
     ctx.fill();
 
@@ -3256,11 +4050,11 @@ function drawLexicon() {
       enFont -= 1;
       ctx.font = Math.floor(enFont) + 'px sans-serif';
     }
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     ctx.fillText(it.en, rowLeft, cyRow - 20);
 
     // 第二行：中文释义
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = Math.floor(Math.min(15, W * 0.039)) + 'px sans-serif';
     let cn = it.cn || '—';
     while (cn.length > 1 && measureTextCached(cn) > maxW) cn = cn.slice(0, -1);
@@ -3269,12 +4063,12 @@ function drawLexicon() {
 
     // 第三行：所属单元（英文标题，放不下就在这一行里跑马灯）
     const unitFont = Math.floor(Math.min(12, W * 0.031));
-    if (drawMarqueeLeft(it.unitEn || '', rowLeft, cyRow + 25, maxW, unitFont, '#a8917a')) lexMarquee = true;
+    if (drawMarqueeLeft(it.unitEn || '', rowLeft, cyRow + 25, maxW, unitFont, '#b99274')) lexMarquee = true;
 
     // 喇叭左边：只放所属年级
     ctx.textAlign = 'right';
     ctx.font = Math.floor(Math.min(13, W * 0.034)) + 'px sans-serif';
-    ctx.fillStyle = '#b99274';
+    ctx.fillStyle = tone('#b99274');
     ctx.fillText(it.grade, gradeRight, spkY + spkS / 2);
   });
 
@@ -3284,7 +4078,7 @@ function drawLexicon() {
   if (maxScroll > 0) {
     const barH = Math.max(24, listH * listH / contentH);
     const barY = lexListTop + (listH - barH) * (lexScrollY / maxScroll);
-    ctx.fillStyle = 'rgba(160,106,51,0.22)';
+    ctx.fillStyle = tone('rgba(160,106,51,0.22)');
     roundRectPath(ctx, W - 6, barY, 3, barH, 1.5);
     ctx.fill();
   }
@@ -3344,6 +4138,8 @@ function flashJudge(ok) {
   const cur = flashQueue[flashIndex];
   if (!cur) return;
   flash.bump(cur.en, currentGradeId, ok);
+  // 计入学习记录（今日词数 / 练习分布 / 累计认识）；自评不动错词本
+  progress.recordFlash(currentGradeId, cur.en, cur.cn, ok);
   if (ok) flashOkCount += 1; else flashNgCount += 1;
   flashIndex += 1;
   if (flashIndex >= flashQueue.length) { flashDone = true; return; }
@@ -3385,22 +4181,22 @@ function drawFlashWord(en, cx, cy) {
   for (let i = 0; i < units.length; i++) {
     if (units[i].chunkStart && i > 0) {
       x += gap;
-      ctx.fillStyle = 'rgba(46,125,50,0.30)';
+      ctx.fillStyle = tone('rgba(46,125,50,0.30)');
       ctx.beginPath();
       ctx.arc(x - gap / 2, cy + fz * 0.30, Math.max(1.2, fz * 0.07), 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = units[i].exc ? '#c2410c' : '#2e7d32';
+    ctx.fillStyle = tone(units[i].exc ? '#c85a0c' : '#2e7d32');
     ctx.fillText(units[i].ch, x, cy);
     x += measureTextCached(units[i].ch);
   }
 }
 
 function drawPill(rect, label, bg, fg, fsz) {
-  ctx.fillStyle = bg;
+  ctx.fillStyle = tone(bg);
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, rect.h / 2);
   ctx.fill();
-  ctx.fillStyle = fg;
+  ctx.fillStyle = tone(fg);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '' + (fsz || 22) + 'px sans-serif';
@@ -3408,7 +4204,7 @@ function drawPill(rect, label, bg, fg, fsz) {
 }
 
 function drawFlash() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -3416,29 +4212,29 @@ function drawFlash() {
   flashBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
   drawBackButton(flashBackBtn);
 
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('认读闪卡', W / 2, TITLE_Y);
 
   // ---- 总结页
   if (flashDone) {
     const n = flashQueue.length;
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = '17px sans-serif';
     ctx.fillText('这一轮 ' + n + ' 张', W / 2, H * 0.20);
 
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     ctx.font = '46px sans-serif';
     ctx.fillText(String(flashOkCount), W / 2 - W * 0.18, H * 0.32);
-    ctx.fillStyle = '#c2410c';
+    ctx.fillStyle = tone('#c85a0c');
     ctx.fillText(String(flashNgCount), W / 2 + W * 0.18, H * 0.32);
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = '15px sans-serif';
     ctx.fillText('认得了', W / 2 - W * 0.18, H * 0.32 + 40);
     ctx.fillText('还不熟', W / 2 + W * 0.18, H * 0.32 + 40);
 
     ctx.font = '15px sans-serif';
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.fillText(flashNgCount ? '不熟的词下一轮会先出现' : '全部认得，很棒！', W / 2, H * 0.50);
 
     flashAgainBtn = { x: W / 2 - 90, y: H * 0.58, w: 180, h: 56 };
@@ -3449,20 +4245,20 @@ function drawFlash() {
   const cur = flashQueue[flashIndex];
   if (!cur) return;
 
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText((flashIndex + 1) + ' / ' + flashQueue.length, W / 2, SUB_Y);
 
   // ---- 卡片
   const card = { x: 22, y: Math.max(H * 0.17, SUB_Y + 34), w: W - 44, h: H * 0.30 };
-  ctx.fillStyle = 'rgba(255,255,255,0.96)';
+  ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, card.x, card.y, card.w, card.h, 22);
   ctx.fill();
 
   drawFlashWord(cur.en, W / 2, card.y + card.h * 0.40);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '20px sans-serif';
   ctx.fillText(cur.cn, W / 2, card.y + card.h * 0.75, card.w - 40);
 
@@ -3475,10 +4271,10 @@ function drawFlash() {
   const by = H * 0.57;
   flashNgBtn = { x: 22, y: by, w: btnW, h: btnH };
   flashOkBtn = { x: 22 + btnW + 14, y: by, w: btnW, h: btnH };
-  drawPill(flashNgBtn, '还不熟', 'rgba(255,255,255,0.92)', '#b45309', 22);
-  drawPill(flashOkBtn, '认得了', '#2e9d4f', '#ffffff', 22);
+  drawPill(flashNgBtn, '还不熟', surface(0.95), '#c85a0c', 22);
+  drawPill(flashOkBtn, '认得了', '#2e7d32', '#ffffff', 22);
 
-  ctx.fillStyle = '#a3764a';
+  ctx.fillStyle = tone('#a06a33');
   ctx.font = '14px sans-serif';
   ctx.fillText('先看词读出来，再点按钮自评', W / 2, by + btnH + 26);
 }
@@ -3626,7 +4422,7 @@ function startMatch(chapterId) {
 
 // 单词对对碰：渲染棋盘
 function drawMatch() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -3636,11 +4432,11 @@ function drawMatch() {
   drawBackButton(matchBackBtn);
 
   // 标题
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('单词对对碰', W / 2, TITLE_Y);
   ctx.font = TYPE_T2 + 'px sans-serif';
-  ctx.fillStyle = 'rgba(138,90,43,0.75)';
+  ctx.fillStyle = tone('rgba(138,90,43,0.75)');
   ctx.fillText('点英文卡听发音 · 与中文卡配对消除', W / 2, SUB_Y);
 
   // 块
@@ -3652,17 +4448,17 @@ function drawMatch() {
   // 完成态
   if (matchDone) {
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fillStyle = tone(surface(0.95));
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     ctx.font = '38px sans-serif';
     ctx.fillText('全部消除！', W / 2, H / 2 - 22);
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = '18px sans-serif';
     ctx.fillText('点击任意处返回', W / 2, H / 2 + 24);
     ctx.restore();
   } else if (matchMsgTimer > 0) {
-    ctx.fillStyle = '#e53935';
+    ctx.fillStyle = tone('#c0392b');
     ctx.font = '17px sans-serif';
     ctx.fillText(matchMsg, W / 2, CONTENT_BOTTOM - 22);
   }
@@ -3710,21 +4506,21 @@ function drawMatchBlock(b) {
     ctx.translate(-cx, -cy);
   }
   // 背景
-  ctx.fillStyle = bg;
+  ctx.fillStyle = tone(bg);
   roundRectPath(ctx, b.x, b.y, b.w, b.h, r);
   ctx.fill();
   // 边框
   ctx.lineWidth = isSel ? 4 : 2;
-  ctx.strokeStyle = isSel
+  ctx.strokeStyle = tone(isSel
     ? '#ff7a18'
-    : (b.type === 'en' ? 'rgba(21,101,192,0.55)' : 'rgba(138,90,43,0.55)');
+    : (b.type === 'en' ? 'rgba(21,101,192,0.55)' : 'rgba(138,90,43,0.55)'));
   roundRectPath(ctx, b.x, b.y, b.w, b.h, r);
   ctx.stroke();
 
   if (showFront) {
     const maxW = b.w - MATCH_PAD * 2;
     if (b.type === 'en') {
-      ctx.fillStyle = '#1565c0';
+      ctx.fillStyle = tone('#1565c0');
       let fs = Math.min(MATCH_EN_FS, b.h * 0.5);
       const fam = (SPELL_FONT || 'sans-serif');
       ctx.font = '' + fs + 'px ' + fam;
@@ -3733,7 +4529,7 @@ function drawMatchBlock(b) {
       }
       ctx.fillText(b.text, b.x + b.w / 2, b.y + b.h / 2);
     } else {
-      ctx.fillStyle = '#8a5a2b';
+      ctx.fillStyle = tone('#8a5a2b');
       const shown = matchCnText(b.text);
       let fs = Math.min(MATCH_CN_FS, b.h * 0.5);
       ctx.font = fs + 'px sans-serif';
@@ -3747,7 +4543,7 @@ function drawMatchBlock(b) {
     ctx.save();
     if (sx < 0) { ctx.translate(cx, cy); ctx.scale(-1, 1); ctx.translate(-cx, -cy); }
     const s = Math.min(b.w, b.h) * 0.3;
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = tone('#ffffff');
     ctx.lineWidth = Math.max(3, s * 0.22);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -3775,7 +4571,7 @@ function onMatchTap(b) {
     matchMsg = ''; matchMsgTimer = 0;
     const enCard = a.type === 'en' ? a : b;
     const cnCard = a.type === 'cn' ? a : b;
-    progress.recordCorrect(currentGradeId, enCard.word || enCard.text, cnCard.text);
+    progress.recordCorrect(currentGradeId, enCard.word || enCard.text, cnCard.text, 'match');
   } else {
     matchSel = null;
     // 纠错：依次念出两张卡对应的英文单词，帮孩子建立音—义对应（中文卡平时保持安静）。
@@ -3785,8 +4581,8 @@ function onMatchTap(b) {
     if (wb && wb !== wa) parts.push({ type: 'en', en: wb });
     if (parts.length) speakSequence(parts, 320);
     // 记错词：以这次错配里「中文卡对应的正确英文词」为准（而非孩子点的那张卡）
-    if (a.type === 'cn' && a.word) progress.recordWrong(currentGradeId, a.word, a.text);
-    else if (b.type === 'cn' && b.word) progress.recordWrong(currentGradeId, b.word, b.text);
+    if (a.type === 'cn' && a.word) progress.recordWrong(currentGradeId, a.word, a.text, 'match');
+    else if (b.type === 'cn' && b.word) progress.recordWrong(currentGradeId, b.word, b.text, 'match');
     matchMsg = '不匹配，再试试～';
     matchMsgTimer = 1400;
   }
@@ -3795,7 +4591,7 @@ function onMatchTap(b) {
 // 拼单词练习页
 function drawSpell() {
   lastInputStarts = [];          // 每次重画都从「没有块边界」开始，非整词模式保持为空
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'center';
@@ -3806,7 +4602,7 @@ function drawSpell() {
   drawBackButton(spellBackBtn);
 
   // 顶部：仅保留进度提示（不再显示字母数量），整体下移使画面更居中
-  ctx.fillStyle = '#b06a2b';
+  ctx.fillStyle = tone('#a06a33');
   ctx.font = (Math.min(20, W * 0.055)) + 'px sans-serif';
   ctx.fillText('第 ' + (spellIndex + 1) + ' / ' + spellList.length + ' 个', W / 2, 96);
 
@@ -3819,11 +4615,11 @@ function drawSpell() {
   const boxY = 152;
 
   // 白底圆角卡片
-  ctx.fillStyle = 'rgba(255,255,255,0.97)';
+  ctx.fillStyle = tone(surface(0.98));
   roundRectPath(ctx, boxX, boxY, boxW, boxH, 20);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255,122,24,0.5)';
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
   roundRectPath(ctx, boxX, boxY, boxW, boxH, 20);
   ctx.stroke();
 
@@ -3836,13 +4632,13 @@ function drawSpell() {
     ctx.moveTo(innerL, lineY[k]);
     ctx.lineTo(innerR, lineY[k]);
     ctx.lineWidth = (k === 1 || k === 2) ? 1 : 1.5;
-    ctx.strokeStyle = (k === 1 || k === 2) ? 'rgba(90,150,210,0.35)' : 'rgba(90,150,210,0.6)';
+    ctx.strokeStyle = tone((k === 1 || k === 2) ? 'rgba(90,150,210,0.35)' : 'rgba(90,150,210,0.6)');
     ctx.stroke();
   }
 
   const input = spellOrder.map((i) => spellCandidates[i].ch).join('');
   if (input.length === 0) {
-    ctx.fillStyle = '#bbbbbb';
+    ctx.fillStyle = tone(settings.ink() ? inkSub('#cfcfcf') : '#cfcfcf');
     ctx.font = (Math.min(20, boxW * 0.05)) + 'px ' + (SPELL_FONT || 'sans-serif');
     ctx.fillText(spellSightMode ? '点下面的一块一块，拼出听到的词'
                                 : '点击下方字母，拼出听到的单词', W / 2, (lineY[1] + lineY[2]) / 2);
@@ -3903,7 +4699,7 @@ function drawSpell() {
       const reading = (isLetter && letterPos === spellReadIdx);
       if (isLetter) letterPos += 1;
       // 正在拼读的字母优先显示为蓝色并加下划线；其次才是首个错位字母的红色提示
-      ctx.fillStyle = reading ? '#1e88e5' : ((i === spellWrongPos) ? '#c0392b' : '#5a2d00');
+      ctx.fillStyle = tone(reading ? '#1e88e5' : ((i === spellWrongPos) ? '#c0392b' : '#5a2d00'));
       ctx.fillText(ch, x + adv[i] / 2, lineY[2]);
       if (reading) {
         ctx.fillRect(x, lineY[2] + 3, adv[i], 2);
@@ -3911,14 +4707,14 @@ function drawSpell() {
       const gapAfter = stepGap + (starts.has(i + 1) ? sepGap : 0);
       if (starts.has(i + 1) && sepGap > 2) {
         // 块之间一个很淡的点：看得出「b / ir / d」三段，又不会挡字
-        ctx.fillStyle = 'rgba(90,45,0,0.20)';
+        ctx.fillStyle = tone('rgba(90,45,0,0.20)');
         ctx.beginPath();
         ctx.arc(x + adv[i] + gapAfter / 2, (lineY[1] + lineY[2]) / 2, Math.max(1.5, fz * 0.045), 0, Math.PI * 2);
         ctx.fill();
       }
       x += adv[i] + gapAfter;
     }
-    ctx.fillStyle = '#5a2d00';
+    ctx.fillStyle = tone('#5a2d00');
     ctx.textBaseline = 'middle';              // 恢复，避免影响后续绘制
   }
 
@@ -3968,21 +4764,22 @@ function drawSpell() {
         // 哑块（should 的 l、guide 的 u）：灰底 + 虚线描边 + 淡色字，一眼看出「这块不发声」
         if (b.silent && !b.selected) {
           ctx.save();
-          ctx.fillStyle = 'rgba(120,113,108,0.10)';
+          ctx.fillStyle = tone('rgba(120,113,108,0.10)');
           roundRectPath(ctx, rx, ry, it.bw, size, Math.min(18, size / 3));
           ctx.fill();
           ctx.setLineDash([7, 5]);
           ctx.lineWidth = 3;
-          ctx.strokeStyle = 'rgba(120,113,108,0.55)';
+          ctx.strokeStyle = tone('rgba(120,113,108,0.55)');
           roundRectPath(ctx, rx, ry, it.bw, size, Math.min(18, size / 3));
           ctx.stroke();
           ctx.restore();
         } else {
-          ctx.fillStyle = b.selected ? 'rgba(194,65,12,0.16)' : LETTER_COLORS[it.bi % LETTER_COLORS.length];
+          // 黑白模式：与拼词候选格同一套样式（纸白格 + 墨字），选中靠加粗墨框区分
+          ctx.fillStyle = tone(b.selected ? inkCard('rgba(194,65,12,0.16)') : inkCard(LETTER_COLORS[it.bi % LETTER_COLORS.length]));
           roundRectPath(ctx, rx, ry, it.bw, size, Math.min(18, size / 3));
           ctx.fill();
-          ctx.lineWidth = b.selected ? 5 : 3;
-          ctx.strokeStyle = b.selected ? '#5a2d00' : 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = inkLineWidth(b.selected ? 5 : 3);
+          ctx.strokeStyle = tone(inkText(b.selected ? '#5a2d00' : 'rgba(255,255,255,0.85)'));
           roundRectPath(ctx, rx, ry, it.bw, size, Math.min(18, size / 3));
           ctx.stroke();
         }
@@ -4000,7 +4797,7 @@ function drawSpell() {
         const textW = lw + letterGap * (b.u.length - 1);
         let cx = rx + (it.bw - textW) / 2;
         for (let i = 0; i < b.u.length; i++) {
-          ctx.fillStyle = b.silent ? '#a8a29e' : '#3d2b1f';
+          ctx.fillStyle = tone(inkText(b.silent ? '#a8a29e' : '#5a2d00'));
           ctx.fillText(b.u[i], cx + adv[i] / 2, ry + size / 2 + 1);
           cx += adv[i] + letterGap;
         }
@@ -4008,7 +4805,7 @@ function drawSpell() {
         if (b.silent) {
           const sx = rx + it.bw - 13, sy = ry + 13;
           ctx.save();
-          ctx.strokeStyle = 'rgba(120,113,108,0.85)';
+          ctx.strokeStyle = tone('rgba(120,113,108,0.85)');
           ctx.lineWidth = 2.4;
           ctx.beginPath();
           ctx.arc(sx, sy, 7, 0, Math.PI * 2);
@@ -4074,14 +4871,14 @@ function drawSpell() {
   }
   // 「看中文」/「收起中文」：同一个按钮切换，位置固定不跳
   spellCnBtn = { x: nx, y: footTop + (footH - cnH) / 2, w: cnW, h: cnH };
-  ctx.fillStyle = spellShowCn ? 'rgba(255,122,24,0.14)' : '#ffffff';
+  ctx.fillStyle = tone(spellShowCn ? 'rgba(255,122,24,0.18)' : '#ffffff');
   roundRectPath(ctx, spellCnBtn.x, spellCnBtn.y, cnW, cnH, 16);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#ff7a18';
+  ctx.strokeStyle = tone('#ff7a18');
   roundRectPath(ctx, spellCnBtn.x, spellCnBtn.y, cnW, cnH, 16);
   ctx.stroke();
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone('#ff7a18');
   ctx.font = '' + Math.min(24, cnW * 0.19) + 'px sans-serif';
   ctx.fillText(spellShowCn ? '收起中文' : '看中文', spellCnBtn.x + cnW / 2, spellCnBtn.y + cnH / 2);
 
@@ -4096,7 +4893,7 @@ function drawSpell() {
       mfs = Math.max(12, mfs * maxW / mw);
       ctx.font = mfs + 'px sans-serif';
     }
-    ctx.fillStyle = '#b06a2b';
+    ctx.fillStyle = tone('#a06a33');
     ctx.textBaseline = 'middle';
     ctx.fillText(spellMeaning, W / 2, spellCnBtn.y - 14);   // 按钮上沿上方一排
   }
@@ -4247,7 +5044,7 @@ function resolveLinkPath() {
     linkMsgTimer = 1100;
     return;
   }
-  progress.recordCorrect(currentGradeId, t.en, t.cn);   // 记录一次正确作答
+  progress.recordCorrect(currentGradeId, t.en, t.cn, 'link');   // 记录一次正确作答
   t.found = true;
   t.cells = cells;
   // 连对后列表会重排（未找到的顶到前面），顺手回到顶部，省掉一次手动滑回
@@ -4260,7 +5057,7 @@ function resolveLinkPath() {
 }
 
 function drawLink() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -4272,28 +5069,28 @@ function drawLink() {
   // 底部中文提示与连线判定都不受影响；切换后不重置本局进度，可随时来回切。
   linkCaseBtn = { x: 14 + 52 + 8, y: 14, w: 84, h: 40 };  // 返回键（x:14,w:52）右侧 8px，避开微信右上角胶囊
   const cb = linkCaseBtn;
-  ctx.fillStyle = linkLowercase ? 'rgba(255,204,128,0.95)' : 'rgba(255,255,255,0.9)';
+  ctx.fillStyle = tone(linkLowercase ? 'rgba(255,204,128,0.95)' : surface(0.95));
   roundRectPath(ctx, cb.x, cb.y, cb.w, cb.h, 10);
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(90,45,0,0.22)';
+  ctx.strokeStyle = tone('rgba(90,45,0,0.22)');
   roundRectPath(ctx, cb.x, cb.y, cb.w, cb.h, 10);
   ctx.stroke();
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.font = '17px ' + (SPELL_FONT || 'sans-serif');
   ctx.fillText(linkLowercase ? 'aa' : 'Aa', cb.x + cb.w * 0.26, cb.y + cb.h / 2);
   ctx.font = '13px sans-serif';
   ctx.fillText(linkLowercase ? '小写版' : '大写版', cb.x + cb.w * 0.68, cb.y + cb.h / 2);
 
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('字母连连', W / 2 + 30, TITLE_Y);
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText('拖动连成单词 · 横 / 竖 / 转弯 · 释义可滑动', W / 2 + 30, SUB_Y);
   // 连错提示与章节名共用该行，避免文字叠在一起
   if (linkMsgTimer > 0 && linkMsg) {
-    ctx.fillStyle = '#d84315';
+    ctx.fillStyle = tone('#c85a0c');
     ctx.font = '' + TYPE_T2 + 'px sans-serif';
     ctx.fillText(linkMsg, W / 2 + 30, META_Y);
   } else if (linkChapterName) {
@@ -4317,7 +5114,7 @@ function drawLink() {
     ctx.lineWidth = Math.max(8, cellW * 0.24);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = tone(color);
     ctx.stroke();
   }
 
@@ -4330,23 +5127,23 @@ function drawLink() {
     let fill = '#ffffff';
     if (foundSet.has(i)) fill = '#c8e6c9';
     if (pathSet.has(i)) fill = '#ffcc80';
-    ctx.fillStyle = fill;
+    ctx.fillStyle = tone(fill);
     roundRectPath(ctx, r.x, r.y, r.w, r.h, radius);
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = foundSet.has(i) ? '#66bb6a'
-      : (pathSet.has(i) ? '#ff7a18' : 'rgba(120,80,40,0.18)');
+    ctx.strokeStyle = tone(foundSet.has(i) ? '#2e7d32'
+      : (pathSet.has(i) ? '#ff7a18' : 'rgba(120,80,40,0.18)'));
     roundRectPath(ctx, r.x, r.y, r.w, r.h, radius);
     ctx.stroke();
   });
 
   // 2) 连线（在格子之上、字母之下）
   linkTargets.forEach((t) => { if (t.found) drawPathLine(t.cells, 'rgba(56,142,60,0.45)'); });
-  drawPathLine(linkPath, 'rgba(255,122,24,0.55)');
+  drawPathLine(linkPath, 'rgba(255,122,24,0.45)');
 
   // 3) 字母：linkGrid 内部一律存大写，这里只按当前版本决定显示形态
   ctx.font = '' + Math.min(30, cellW * 0.56) + 'px ' + (SPELL_FONT || 'sans-serif');
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   linkCellRects.forEach((r, i) => {
     const ch = linkLowercase ? linkGrid[i].toLowerCase() : linkGrid[i];
     ctx.fillText(ch, r.x + r.w / 2, r.y + r.h / 2);
@@ -4371,9 +5168,9 @@ function drawLink() {
   if (linkListScrollY < 0) linkListScrollY = 0;
   if (linkListScrollY > linkMaxScroll) linkListScrollY = linkMaxScroll;
 
-  // 需要滚动时给释义区一块浅底，提示「这一块可以上下滑」
+  // 需要滚动时给释义区一块浅底，提示「这一块可以上下滑」（纸色底上白 0.22 看不出，黑白模式改浅墨）
   if (linkMaxScroll > 0 && listH > 0) {
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillStyle = tone(settings.ink() ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.22)');
     roundRectPath(ctx, 8, linkListTop, W - 16, listH, 10);
     ctx.fill();
   }
@@ -4397,11 +5194,11 @@ function drawLink() {
     const spR = Math.min(13, listRowH * 0.36);
     const spX = cellX + listColW - spR - 6;
     linkTargetSpeakers.push({ rect: { x: spX - spR, y: cy - spR, w: spR * 2, h: spR * 2 }, word: t.en });
-    ctx.fillStyle = t.found ? 'rgba(46,125,50,0.55)' : '#ff7a18';
+    ctx.fillStyle = tone(t.found ? 'rgba(46,125,50,0.55)' : '#ff7a18');
     ctx.beginPath();
     ctx.arc(spX, cy, spR, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tone('#ffffff');
     const bw = spR * 0.5, bh = spR * 0.62;
     ctx.fillRect(spX - spR * 0.62, cy - bh / 2, bw * 0.6, bh);
     ctx.beginPath();
@@ -4412,7 +5209,7 @@ function drawLink() {
     ctx.closePath();
     ctx.fill();
     // 文字占据喇叭左侧空间，截断到 5 字避免重叠；连对后仍显示中文并打勾。
-    ctx.fillStyle = t.found ? '#2e7d32' : '#8a5a2b';
+    ctx.fillStyle = tone(t.found ? '#2e7d32' : '#8a5a2b');
     const hint = String(t.cn || t.en).slice(0, 5);
     const textCx = cellX + (listColW - spR * 2 - 12) / 2;
     ctx.fillText(t.found ? '✓' + hint : hint + '（' + t.en.length + '）', textCx, cy);
@@ -4423,24 +5220,24 @@ function drawLink() {
   if (linkMaxScroll > 0 && listH > 0) {
     const barH = Math.max(24, listH * listH / linkListContentH);
     const barY = linkListTop + (listH - barH) * (linkListScrollY / linkMaxScroll);
-    ctx.fillStyle = 'rgba(120,80,40,0.28)';
+    ctx.fillStyle = tone('rgba(120,80,40,0.28)');
     roundRectPath(ctx, W - 7, barY, 3, barH, 2);
     ctx.fill();
   }
 
   // 全部找齐后的完成态（弹框关闭后显示）
   if (linkDone && !linkSolved) {
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillStyle = tone('rgba(0,0,0,0.45)');
     ctx.fillRect(0, 0, W, H);
     const cw = Math.min(320, W - 50), chh = 180;
     const cx = W / 2 - cw / 2, cy = H / 2 - chh / 2;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tone('#ffffff');
     roundRectPath(ctx, cx, cy, cw, chh, 24);
     ctx.fill();
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     ctx.font = '32px sans-serif';
     ctx.fillText('全部找齐！', W / 2, cy + 66);
-    ctx.fillStyle = '#8a5a2b';
+    ctx.fillStyle = tone('#8a5a2b');
     ctx.font = '22px sans-serif';
     ctx.fillText('点击任意处返回', W / 2, cy + 124);
   }
@@ -4465,7 +5262,7 @@ function drawStaffRow(x, y, w, h, text, color) {
   const lineGap = (h - pad * 2) / 3;
   lastStaffGeom = { x: x, y: y, w: w, h: h, pad: pad, lineGap: lineGap };
   ctx.lineWidth = 1.4;
-  ctx.strokeStyle = 'rgba(90,150,210,0.45)';
+  ctx.strokeStyle = tone('rgba(90,150,210,0.45)');
   roundRectPath(ctx, x, y, w, h, 12);
   ctx.stroke();
   for (let k = 0; k < 4; k++) {
@@ -4474,7 +5271,7 @@ function drawStaffRow(x, y, w, h, text, color) {
     ctx.moveTo(x + 10, ly);
     ctx.lineTo(x + w - 10, ly);
     ctx.lineWidth = (k === 1 || k === 2) ? 1 : 1.4;
-    ctx.strokeStyle = (k === 1 || k === 2) ? 'rgba(90,150,210,0.26)' : 'rgba(90,150,210,0.50)';
+    ctx.strokeStyle = tone((k === 1 || k === 2) ? 'rgba(90,150,210,0.26)' : 'rgba(90,150,210,0.50)');
     ctx.stroke();
   }
 
@@ -4512,7 +5309,7 @@ function drawStaffRow(x, y, w, h, text, color) {
   const baseY = y + pad + 2 * lineGap;
   let cx = x + w / 2 - totalW / 2;
   for (let i = 0; i < t.length; i++) {
-    ctx.fillStyle = color;
+    ctx.fillStyle = tone(color);
     ctx.fillText(t[i], cx, baseY);
     cx += adv[i] + stepGap;
   }
@@ -4528,7 +5325,7 @@ function drawSpellDialog(opts) {
   const meaning = (o.meaning !== undefined) ? o.meaning : spellMeaning;
   const title = o.title || '拼对啦！';
   const nextLabel = o.nextLabel || '下一个';
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillStyle = tone('rgba(0,0,0,0.45)');
   ctx.fillRect(0, 0, W, H);
 
   const cardW = Math.min(340, W - 50);
@@ -4536,13 +5333,13 @@ function drawSpellDialog(opts) {
   const cardH = 336;
   const cardX = W / 2 - cardW / 2;
   const cardY = H / 2 - cardH / 2;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, cardX, cardY, cardW, cardH, 24);
   ctx.fill();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#2e7d32';
+  ctx.fillStyle = tone('#2e7d32');
   ctx.font = '30px sans-serif';
   ctx.fillText(title, W / 2, cardY + 42);
 
@@ -4554,7 +5351,7 @@ function drawSpellDialog(opts) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '24px sans-serif';
   ctx.fillText(meaning, W / 2, cardY + 206);
 
@@ -4569,23 +5366,23 @@ function drawSpellDialog(opts) {
 
   // 左侧：听发音（两种模式都可用，弹框里再听一遍真实发音）
   spellDialogSpeakBtn = { x: leftX, y: btnY, w: btnW, h: btnH };
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, leftX, btnY, btnW, btnH, 18);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#ff7a18';
+  ctx.strokeStyle = tone('#ff7a18');
   roundRectPath(ctx, leftX, btnY, btnW, btnH, 18);
   ctx.stroke();
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone('#ff7a18');
   ctx.font = '28px sans-serif';
   ctx.fillText('听发音', leftX + btnW / 2, btnY + btnH / 2);
 
   // 右侧：下一个
   spellNextBtn = { x: rightX, y: btnY, w: btnW, h: btnH };
-  ctx.fillStyle = '#ff7a18';
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
   roundRectPath(ctx, rightX, btnY, btnW, btnH, 18);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
   ctx.font = '28px sans-serif';
   ctx.fillText(nextLabel, rightX + btnW / 2, btnY + btnH / 2);
 }
@@ -4611,6 +5408,8 @@ function draw() {
   else if (state === 'dictation') drawDictation();
   else if (state === 'progress') drawProgress();
   else if (state === 'today') drawToday();
+  else if (state === 'settings') drawSettings();
+  else if (state === 'minpair') drawMinPair();
   else if (state === 'lexicon') drawLexicon();
   if (toastUntil > nowMs()) drawToast();   // 轻提示浮在所有页面之上
   // 记录「这份命中区属于哪个状态」：各页的按钮矩形都是在 draw 里写出来的，
@@ -4687,14 +5486,14 @@ function dictTapTile(idx) {
     dictSolved = true;
     dictWrongPos = -1;
     dictShowEn = true;
-    progress.recordCorrect(currentGradeId, w.en, w.cn);
+    progress.recordCorrect(currentGradeId, w.en, w.cn, 'dictation');
     speakWord(w.en);
   } else if (input.length === target.length) {
     let pos = -1;
     for (let i = 0; i < input.length; i++) { if (input[i] !== target[i]) { pos = i; break; } }
     if (!dictWrongRecorded) {
       dictWrongRecorded = true;
-      progress.recordWrong(currentGradeId, w.en, w.cn);
+      progress.recordWrong(currentGradeId, w.en, w.cn, 'dictation');
     }
     if (pos !== dictWrongPos) { dictWrongPos = pos; announceLetter(target[pos], 500); }
   } else {
@@ -4717,14 +5516,14 @@ function dictGoto(delta) {
 function dictDrawButton(rect, label, active, size) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = active ? '#ff7a18' : 'rgba(255,255,255,0.94)';
+  ctx.fillStyle = tone(active ? inkCard('#ff7a18') : surface(0.95));
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = active ? 'rgba(255,255,255,0.72)' : 'rgba(255,122,24,0.45)';
+  ctx.lineWidth = inkLineWidth(2);
+  ctx.strokeStyle = tone(active ? inkText('rgba(255,255,255,0.72)') : 'rgba(255,122,24,0.45)');
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
-  ctx.fillStyle = active ? '#ffffff' : '#8a5a2b';
+  ctx.fillStyle = tone(active ? inkText('#ffffff') : '#8a5a2b');
   ctx.font = '' + (size || 16) + 'px sans-serif';
   ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2);
 }
@@ -4750,7 +5549,7 @@ function drawDictWritingText(text, centerX, baselineY, lineGap, wrongPos, color)
   }
   let x = centerX - totalW / 2;
   for (let i = 0; i < text.length; i++) {
-    ctx.fillStyle = (i === wrongPos) ? '#c0392b' : color;
+    ctx.fillStyle = tone((i === wrongPos) ? '#c0392b' : color);
     ctx.fillText(text[i], x + adv[i] / 2, baselineY);
     x += adv[i] + stepGap;
   }
@@ -4761,20 +5560,20 @@ function drawDictWritingText(text, centerX, baselineY, lineGap, wrongPos, color)
 function drawDictQuiz() {
   const w = dictWords[dictIndex];
   if (!w) return;
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillStyle = tone('rgba(0,0,0,0.5)');
   ctx.fillRect(0, 0, W, H);
 
   const cardW = Math.min(360, W - 40);
   const cardH = Math.min(430, H - 60);
   const cardX = W / 2 - cardW / 2;
   const cardY = H / 2 - cardH / 2;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, cardX, cardY, cardW, cardH, 24);
   ctx.fill();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone('#5a2d00');
   ctx.font = '' + Math.min(26, W * 0.07) + 'px sans-serif';
   ctx.fillText('听写作答', W / 2, cardY + 34);
 
@@ -4785,7 +5584,7 @@ function drawDictQuiz() {
   while (measureTextCached(cn) > cardW - 40 && cnSize > 15) {
     cnSize -= 2; ctx.font = '' + cnSize + 'px sans-serif';
   }
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.fillText(cn, W / 2, cardY + 76);
 
   dictQuizBtns = {};
@@ -4800,10 +5599,10 @@ function drawDictQuiz() {
     const boxY = cardY + 96;
 
     // 白底圆角卡片
-    ctx.fillStyle = 'rgba(240,248,255,0.9)';
+    ctx.fillStyle = tone('rgba(240,248,255,0.9)');
     roundRectPath(ctx, boxX, boxY, boxW, boxH, 12);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(90,150,210,0.5)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = tone('rgba(90,150,210,0.5)'); ctx.lineWidth = 1.5;
     roundRectPath(ctx, boxX, boxY, boxW, boxH, 12);
     ctx.stroke();
 
@@ -4816,7 +5615,7 @@ function drawDictQuiz() {
       ctx.moveTo(innerL, lineY[k]);
       ctx.lineTo(innerR, lineY[k]);
       ctx.lineWidth = (k === 1 || k === 2) ? 1 : 1.5;
-      ctx.strokeStyle = (k === 1 || k === 2) ? 'rgba(90,150,210,0.35)' : 'rgba(90,150,210,0.6)';
+      ctx.strokeStyle = tone((k === 1 || k === 2) ? 'rgba(90,150,210,0.35)' : 'rgba(90,150,210,0.6)');
       ctx.stroke();
     }
 
@@ -4832,8 +5631,8 @@ function drawDictQuiz() {
       if (disp) {
         drawDictWritingText(disp, W / 2, lineY[2], lineGap, dictWrongPos, '#5a2d00');
       } else {
-        // 空输入时的内置占位提示：灰色小字
-        ctx.fillStyle = '#bbbbbb';
+        // 空输入时的内置占位提示：灰色小字（#cfcfcf 在纸白上只有 1.8:1，黑白模式改用淡墨）
+        ctx.fillStyle = tone(settings.ink() ? inkSub('#cfcfcf') : '#cfcfcf');
         ctx.font = Math.min(20, boxW * 0.05) + 'px ' + (SPELL_FONT || 'sans-serif');
         ctx.fillText('拼出单词', W / 2, (lineY[1] + lineY[2]) / 2);
       }
@@ -4853,11 +5652,18 @@ function drawDictQuiz() {
       const x = cx - size / 2, y = cy - size / 2;
       tile.rect = { x, y, w: size, h: size };
       ctx.globalAlpha = tile.selected ? 0.35 : 1;
-      ctx.fillStyle = LETTER_COLORS[i % LETTER_COLORS.length];
+      ctx.fillStyle = tone(inkCard(LETTER_COLORS[i % LETTER_COLORS.length]));
       roundRectPath(ctx, x, y, size, size, 12);
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#ffffff';
+      // 黑白模式补一圈墨框，和拼词候选格同一套「纸白格 + 墨框」语法
+      if (settings.ink()) {
+        ctx.lineWidth = inkLineWidth(2);
+        ctx.strokeStyle = tone(inkText('#ffffff'));
+        roundRectPath(ctx, x, y, size, size, 12);
+        ctx.stroke();
+      }
+      ctx.fillStyle = tone(inkText('#ffffff'));
       ctx.font = '' + Math.round(size * 0.5) + 'px ' + (SPELL_FONT || 'sans-serif');
       ctx.fillText(tile.ch, cx, cy);
     });
@@ -4872,27 +5678,27 @@ function drawDictQuiz() {
     dictQuizBtns.next = { x: bx + (bw + gapB) * 2, y: btnY, w: bw, h: 52 };
     dictDrawButton(dictQuizBtns.speak, '重听', false, 16);
     dictDrawButton(dictQuizBtns.reveal, '看答案', false, 16);
-    ctx.fillStyle = dictSolved ? '#ff7a18' : 'rgba(200,200,200,0.8)';
+    ctx.fillStyle = tone(dictSolved ? '#ff7a18' : 'rgba(200,200,200,0.8)');
     roundRectPath(ctx, dictQuizBtns.next.x, btnY, bw, 52, 14);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tone('#ffffff');
     ctx.font = '17px sans-serif';
     ctx.fillText('下一个', dictQuizBtns.next.x + bw / 2, btnY + 26);
     if (dictShowEn && !dictSolved) {
-      ctx.fillStyle = '#c0392b';
+      ctx.fillStyle = tone('#c0392b');
       ctx.font = '20px ' + (SPELL_FONT || 'sans-serif');
       ctx.fillText(w.en, W / 2, gridTop + rows * (size + gap) + 6);
     }
   } else {
     // 短语/超长词：直接揭晓英文 + 自评
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     let enSize = Math.min(28, W * 0.07);
     ctx.font = '' + enSize + 'px ' + (SPELL_FONT || 'sans-serif');
     while (measureTextCached(w.en) > cardW - 40 && enSize > 13) {
       enSize -= 2; ctx.font = '' + enSize + 'px ' + (SPELL_FONT || 'sans-serif');
     }
     ctx.fillText(w.en, W / 2, cardY + 150);
-    ctx.fillStyle = '#a98261';
+    ctx.fillStyle = tone('#b99274');
     ctx.font = Math.min(15, W * 0.04) + 'px sans-serif';
     ctx.fillText('会拼写这个单词吗？', W / 2, cardY + 196);
 
@@ -4902,11 +5708,11 @@ function drawDictQuiz() {
     const bx = cardX + 24;
     dictQuizBtns.yes = { x: bx, y: btnY, w: bw, h: 52 };
     dictQuizBtns.no = { x: bx + bw + gapB, y: btnY, w: bw, h: 52 };
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = tone('#2e7d32');
     roundRectPath(ctx, dictQuizBtns.yes.x, btnY, bw, 52, 14); ctx.fill();
-    ctx.fillStyle = '#c0392b';
+    ctx.fillStyle = tone('#c0392b');
     roundRectPath(ctx, dictQuizBtns.no.x, btnY, bw, 52, 14); ctx.fill();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tone('#ffffff');
     ctx.font = '18px sans-serif';
     ctx.fillText('记住了', dictQuizBtns.yes.x + bw / 2, btnY + 26);
     ctx.fillText('没记住', dictQuizBtns.no.x + bw / 2, btnY + 26);
@@ -4916,7 +5722,7 @@ function drawDictQuiz() {
 }
 
 function drawDictation() {
-  ctx.fillStyle = bgGrad;
+  ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -4924,10 +5730,10 @@ function drawDictation() {
   dictBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
   drawBackButton(dictBackBtn);
 
-  ctx.fillStyle = '#5a2d00';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('单词听写', W / 2, TITLE_Y);
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText('听发音，点卡片作答 · 可手动翻词', W / 2, SUB_Y);
   if (dictChapterName) {
@@ -4936,7 +5742,7 @@ function drawDictation() {
   }
 
   const w = dictWords[dictIndex];
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '' + Math.min(16, W * 0.042) + 'px sans-serif';
   ctx.fillText('第 ' + (dictIndex + 1) + ' / ' + dictWords.length + ' 个', W / 2, META_Y + 28);
 
@@ -4946,11 +5752,11 @@ function drawDictation() {
   const cardY = Math.round(H * 0.26);
   const cardH = Math.round(Math.min(H * 0.23, 220));
   dictCardRect = { x: padX, y: cardY, w: cardW, h: cardH };
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = tone('#ffffff');
   roundRectPath(ctx, padX, cardY, cardW, cardH, 22);
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255,122,24,0.35)';
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
   roundRectPath(ctx, padX, cardY, cardW, cardH, 22);
   ctx.stroke();
 
@@ -4962,7 +5768,7 @@ function drawDictation() {
       cnSize -= 2;
       ctx.font = '' + cnSize + 'px sans-serif';
     }
-    ctx.fillStyle = '#5a2d00';
+    ctx.fillStyle = tone('#5a2d00');
     ctx.fillText(cn, W / 2, cardY + cardH * 0.38);
 
     if (dictShowEn) {
@@ -4972,10 +5778,10 @@ function drawDictation() {
         enSize -= 2;
         ctx.font = '' + enSize + 'px ' + (SPELL_FONT || 'sans-serif');
       }
-      ctx.fillStyle = '#2e7d32';
+      ctx.fillStyle = tone('#2e7d32');
       ctx.fillText(w.en, W / 2, cardY + cardH * 0.70);
     } else {
-      ctx.fillStyle = '#b08968';
+      ctx.fillStyle = tone('#b99274');
       ctx.font = Math.min(16, W * 0.042) + 'px sans-serif';
       ctx.fillText('点一下卡片看英文', W / 2, cardY + cardH * 0.70);
     }
@@ -4983,20 +5789,20 @@ function drawDictation() {
 
   // 倒计时进度条：暂停时清空，提示「不在自动翻页」
   const barY = cardY + cardH + 12;
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillStyle = tone(inkTrack('rgba(255,255,255,0.55)'));
   roundRectPath(ctx, padX, barY, cardW, 7, 4);
   ctx.fill();
   const ratio = dictPlaying
     ? Math.max(0, Math.min(1, dictTimerMs / DICT_INTERVALS[dictIntervalIdx])) : 0;
   if (ratio > 0) {
-    ctx.fillStyle = '#ff7a18';
+    ctx.fillStyle = tone('#ff7a18');
     roundRectPath(ctx, padX, barY, Math.max(6, cardW * ratio), 7, 4);
     ctx.fill();
   }
 
   // 发音模式（4 档）
   let y = barY + 26;
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = Math.min(14, W * 0.036) + 'px sans-serif';
   ctx.fillText('发音模式', W / 2, y);
   const modeDefs = [
@@ -5016,7 +5822,7 @@ function drawDictation() {
 
   // 时间间隔（5 / 10 / 15 / 30 秒）
   y = mY + mH + 18;
-  ctx.fillStyle = '#8a5a2b';
+  ctx.fillStyle = tone('#8a5a2b');
   ctx.font = Math.min(14, W * 0.036) + 'px sans-serif';
   ctx.fillText('每词间隔', W / 2, y);
   const iGap = 6, iH = 38, iW = (W - 32 - iGap * 3) / 4, iY = y + 12;
@@ -5037,7 +5843,7 @@ function drawDictation() {
   dictDrawButton(dictNextBtn, '下一个', false, 17);
 
   // 操作提示（按钮文案「中文→英 / 只英文 / 英→中文 / 只中文」已直接表达发音内容，不再重复一行）
-  ctx.fillStyle = '#a98261';
+  ctx.fillStyle = tone('#b99274');
   ctx.font = Math.min(13, W * 0.034) + 'px sans-serif';
   ctx.fillText('到点自动下一个并循环 · 手动切换会重新计时', W / 2, cY + cH + 26);
 
@@ -5064,9 +5870,36 @@ function raf(cb) {
 // 掉落模式「开下一组」的 setTimeout 也在跑，回来时可能已经扣完命、直接进了结算页。
 // 这里统一收口：后台 → 停声音 + 清定时器；前台 → 重置时钟、补齐被打断的那一组、
 // 听写重新计满一轮并重播当前词（避免刚切回来就被翻到下一个词）。
+// ---- 学习时长跟踪 ----
+// 只在真正练习的页面计时（首页/菜单/设置/学习记录/结算页不算）；
+// 每累计 15 秒落盘一次，离开练习页、切后台时把不足 15 秒的零头也按秒记上。
+function learnActive() {
+  return state === 'playing' || state === 'dotMode' || state === 'spell' ||
+    state === 'wordList' || state === 'match' || state === 'link' ||
+    state === 'dictation' || state === 'flash' || state === 'minpair';
+}
+function flushLearnTime() {
+  const sec = Math.round(learnAccMs / 1000);
+  learnAccMs = 0;
+  if (sec > 0) progress.addDuration(sec);
+}
+function learnTick(now) {
+  if (appHidden || !learnActive()) {
+    if (learnLastMs) { learnLastMs = 0; flushLearnTime(); }
+    return;
+  }
+  if (!learnLastMs) { learnLastMs = now; return; }
+  const step = Math.max(0, Math.min(1000, now - learnLastMs));   // 单帧上限 1s，防卡顿/恢复时巨跳
+  learnLastMs = now;
+  learnAccMs += step;
+  if (learnAccMs >= 15000) flushLearnTime();
+}
+
 function handleHide() {
   if (appHidden) return;
   appHidden = true;
+  learnLastMs = 0;
+  flushLearnTime();        // 切后台前把已练的零头时长落盘
   stopAllAudio();          // 立即静音：字母两遍播报 / 拼读链 / 听写序列 / 单词缓存实例
   if (groupTimer) { clearTimeout(groupTimer); groupTimer = null; }
   // 清掉可能残留的拖动中间态与拼读高亮，回来时不会出现「手指还在拖」的错觉
@@ -5086,6 +5919,7 @@ function handleShow() {
   if (!appHidden) return;
   appHidden = false;
   lastTime = nowMs();      // 丢弃后台停留时长，避免回来后 dt 巨跳
+  learnLastMs = 0;
   markDirty();             // 回来第一帧无条件重绘，防止停在后台时的旧画面
   // 掉落模式：若离开时正卡在「两组之间」的等待窗口，定时器已被清掉，
   // 不补开一组就会永久停在无字母的空白画面（与退出确认里修过的死锁同理）。
@@ -5104,6 +5938,7 @@ function loop() {
   // 切到后台：既不推进逻辑也不重绘，避免「看不见的时候还在扣命 / 倒计时」。
   // 回到前台由 handleShow() 恢复节奏，届时 lastTime 已被重置，不会出现巨跳。
   if (appHidden) { raf(loop); return; }
+  learnTick(now);          // 学习时长累计（只在练习页面）
   if (toastUntil && now > toastUntil) { toastUntil = 0; toastText = ''; markDirty(); }
   if (scoreBumpTimer > 0) scoreBumpTimer -= dt;
   if (matchMsgTimer > 0) matchMsgTimer -= dt;
@@ -5176,33 +6011,27 @@ function handleTouchStart(e) {
   }
 
   if (state === 'nav') {
+    const cy = py + navScrollY;   // 命中判定用内容坐标（绘制时页面上移了 navScrollY）
+    // 整页滚动：记录起手，拖动由 onTouchMove 处理；单元卡改"抬手且未滑"才进，避免滑动误触
+    navTouchStartY = py;
+    navScrollStartY = navScrollY;
+    navTouchMoved = false;
+    navPendingCard = null;
+    if (navSettingsBtn && hit(navSettingsBtn, px, cy)) { enterSettings('nav'); return; }
     // 册次 chip 行：只有窄屏（一屏放不下 6 格）才需要横向滑，按下先记账，等抬手再决定「切册 / 滑走」
-    if (navChipRowRect && hit(navChipRowRect, px, py)) {
+    if (navChipRowRect && hit(navChipRowRect, px, cy)) {
       let id = null;
       for (const ch of navBookChips) {
-        if (hit(ch.rect, px, py)) { id = ch.id; break; }
+        if (hit(ch.rect, px, cy)) { id = ch.id; break; }
       }
       navChipDrag = { x0: px, scroll0: navBookScrollX, moved: false, id: id };
     }
-    // 听音两卡直接开；单元卡 → 该单元的练习模式页
+    // 听音两卡直接开；单元/辨音卡先记下，抬手未滑动才进（见 handleTouchEnd）
     for (const c of navCards) {
-      if (!hit(c.rect, px, py)) continue;
+      if (!hit(c.rect, px, cy)) continue;
       if (c.key === 'drop') { if (FIND_LETTER_ENABLED) startGame(); return; }
       if (c.key === 'dot') { if (FIND_LETTER_ENABLED) enterDotConfig(); return; }
-      if (c.key === 'unit') {
-        const bid = navBookId || currentGradeId;
-        setCurrentGrade(bid);
-        spellChapterId = c.id;
-        sightFlow = false;
-        chapterScrollY = 0;
-        if (isGradeReady(bid)) {
-          state = 'spellMode';
-        } else {
-          navPendingChapter = c.id;      // 该册发音还没下载，下载完自动进
-          startGradeLoad(bid);
-        }
-        return;
-      }
+      if (c.key === 'unit') { navPendingCard = { id: c.id }; return; }
       if (c.key === 'dict') { openLexicon(); return; }
       if (c.key === 'today') { enterToday(); return; }
     }
@@ -5285,6 +6114,7 @@ function handleTouchStart(e) {
       else { state = 'nav'; markDirty(); }
       return;
     }
+    if (todayShareBtn && hit(todayShareBtn, px, py)) { shareWeekly(); return; }
     return;
   } else if (state === 'progress') {
     lastTouchY = py;   // 初始化滚动锚点，避免进入本页首帧跳动
@@ -5350,7 +6180,7 @@ function handleTouchStart(e) {
         if (dictQuizBtns.speak && hit(dictQuizBtns.speak, px, py)) { speakWord(w.en); return; }
         if (dictQuizBtns.reveal && hit(dictQuizBtns.reveal, px, py)) {
           // 看答案：未拼对则记一次错词并揭晓；置 solved 仅为放行「下一个」按钮（不计正确）
-          if (!dictSolved) { progress.recordWrong(currentGradeId, w.en, w.cn); speakWord(w.en); }
+          if (!dictSolved) { progress.recordWrong(currentGradeId, w.en, w.cn, 'dictation'); speakWord(w.en); }
           dictShowEn = true;
           dictSolved = true;
           return;
@@ -5361,10 +6191,10 @@ function handleTouchStart(e) {
         }
       } else {
         if (dictQuizBtns.yes && hit(dictQuizBtns.yes, px, py)) {
-          progress.recordCorrect(currentGradeId, w.en, w.cn); dictGoto(1); return;
+          progress.recordCorrect(currentGradeId, w.en, w.cn, 'dictation'); dictGoto(1); return;
         }
         if (dictQuizBtns.no && hit(dictQuizBtns.no, px, py)) {
-          progress.recordWrong(currentGradeId, w.en, w.cn); dictGoto(1); return;
+          progress.recordWrong(currentGradeId, w.en, w.cn, 'dictation'); dictGoto(1); return;
         }
         if (dictQuizBtns.next && hit(dictQuizBtns.next, px, py)) { dictGoto(1); return; }
       }
@@ -5416,7 +6246,34 @@ function handleTouchStart(e) {
     }
   } else if (state === 'gameover') {
     if (hit(backBtn, px, py)) { state = 'nav'; return; }
+    if (gameoverReviewBtn && hit(gameoverReviewBtn, px, py)) { startReviewWrong(); return; }
     if (hit(restartBtn, px, py)) { if (lastMode === 'dot') startDot(); else startGame(); }
+  } else if (state === 'minpair') {
+    if (hit(mpBackBtn, px, py)) { state = 'nav'; navScrollY = 0; markDirty(); return; }
+    if (hit(mpReplayBtn, px, py)) { speakWord(mpAnswer, mpGrade); return; }
+    if (mpNextBtn && hit(mpNextBtn, px, py)) { mpNext(); return; }
+    for (const c of mpChoiceRects) {
+      if (hit(c.rect, px, py)) { mpPick(c.word); return; }
+    }
+    return;
+  } else if (state === 'settings') {
+    if (hit(settingsBackBtn, px, py)) { state = settingsFrom; return; }
+    for (const o of settingsOptsBtns) {
+      if (hit(o.rect, px, py)) {
+        settings.set(o.field, o.idx);
+        applyAudioSettings();   // 音量/语速即时生效（新建实例也会读设置）
+        applyEyeCare();         // 护眼配色覆盖背景渐变
+        markDirty();
+        return;
+      }
+    }
+    if (hit(settingsResetBtn, px, py)) {
+      settings.reset();
+      applyAudioSettings();
+      applyEyeCare();
+      showToast('已恢复默认设置');
+      return;
+    }
   } else if (state === 'playing') {
     if (hit(exitBtn, px, py)) { state = 'confirmExit'; return; } // 发起退出 -> 弹框确认
     onTapLetter(px, py);
@@ -5425,13 +6282,15 @@ function handleTouchStart(e) {
     onTapDot(px, py);
   } else if (state === 'confirmExit') {
     if (hit(exitConfirmBtn, px, py)) {
-      // 确定退出：保存最高分并返回导航页
+      // 确定退出：保存最高分与上次得分，返回导航页（不进结算页，但数据保持连续）
       if (lastMode === 'dot') {
         dotBest = Math.max(dotBest, score);
         adapter.setStorageSync('letterdot_best', dotBest);
+        lastDotScore = score; adapter.setStorageSync('letterdot_last', lastDotScore);
       } else {
         best = Math.max(best, score);
         adapter.setStorageSync('letterdrop_best', best);
+        lastDropScore = score; adapter.setStorageSync('letterdrop_last', lastDropScore);
       }
       state = 'nav';
       return;
@@ -5515,15 +6374,27 @@ adapter.onTouchMove((e) => {
     lastTouchY = null;
     return;
   }
-  // 首页册次 chip 行：窄屏时可左右拖着滑（只从 chip 行起手，不干扰单元卡的点击）
+  // 首页：整页纵向滑动 + 册次 chip 行横向滑动（两者互不干扰）
   if (state === 'nav') {
     const p0 = getPoint(e);
-    if (navChipDrag && p0) {
+    if (!p0) return;
+    // 册次 chip 行：窄屏时可左右拖着滑
+    if (navChipDrag) {
       const dx = p0.x - navChipDrag.x0;
       if (Math.abs(dx) > 6 && navChipMaxScroll > 0) navChipDrag.moved = true;
       if (navChipDrag.moved) {
         navBookScrollX = Math.max(0, Math.min(navChipMaxScroll, navChipDrag.scroll0 - dx));
         navChipDrag.id = null;                  // 划走了就不算点中某一册
+      }
+    }
+    // 整页纵向滑动：超过阈值即判定为滑动，取消待点的单元卡
+    if (navTouchStartY !== null) {
+      const dy = p0.y - navTouchStartY;
+      if (Math.abs(dy) > 8) navTouchMoved = true;
+      if (navTouchMoved) {
+        navScrollY = Math.max(0, Math.min(navMaxScrollY, navScrollStartY - dy));
+        navPendingCard = null;
+        navChipDrag = null;
       }
     }
     lastTouchY = null;
@@ -5599,6 +6470,36 @@ function handleTouchEnd() {
     navChipDrag = null;
     if (!d.moved && d.id) { navBookId = d.id; saveBook(); markDirty(); }
   }
+  // 首页单元/辨音卡：抬手且没滑动才进入（滑动手势已在 onTouchMove 里清空 pending）
+  if (state === 'nav' && !navTouchMoved && navPendingCard) {
+    const cid = navPendingCard.id;
+    navPendingCard = null;
+    navTouchStartY = null;
+    if (cid === '__minpair') {
+      const bid = navBookId || currentGradeId;
+      if (isGradeReady(bid)) {
+        setCurrentGrade(bid);
+        enterMinPair(bid);
+      } else {
+        navPendingMinPair = true;
+        startGradeLoad(bid);   // 先下该册发音，回调里进辨音页
+      }
+    } else {
+      const bid = navBookId || currentGradeId;
+      setCurrentGrade(bid);
+      spellChapterId = cid;
+      sightFlow = false;
+      chapterScrollY = 0;
+      if (isGradeReady(bid)) {
+        state = 'spellMode';
+      } else {
+        navPendingChapter = cid;
+        startGradeLoad(bid);
+      }
+    }
+  }
+  navPendingCard = null;
+  navTouchStartY = null;
   if (state === 'grade' && !gradeTouchMoved && gradePendingCard) {
     const id = gradePendingCard;
     gradePendingCard = null;
@@ -5653,7 +6554,7 @@ function buildShareImage() {
     c.font = '34px sans-serif';
     c.fillText('听音辨形 · 拼词启蒙', sw / 2, sh / 2 + 38);
     c.font = '26px sans-serif';
-    c.fillStyle = '#a8703a';
+    c.fillStyle = '#a06a33';
     c.fillText('点开一起学英语', sw / 2, sh / 2 + 96);
     if (typeof sc.toTempFilePathSync === 'function') {
       shareImagePath = sc.toTempFilePathSync({
@@ -5670,6 +6571,99 @@ function shareCard() {
   const card = { title: SHARE_TITLE, query: SHARE_QUERY };
   if (shareImagePath) card.imageUrl = shareImagePath;
   return card;
+}
+
+// ===== 学习周报 =====
+// 用近 7 天真实数据画一张周卡（离屏画布，5:4），供「分享周报」主动转发。
+// 生成失败时返回空串，调用方仍能分享纯文案卡片，不影响使用。
+function buildWeeklyImage() {
+  if (typeof adapter.createCanvas !== 'function') return '';
+  try {
+    const sc = adapter.createCanvas();          // 第二次调用返回离屏画布
+    const sw = 500, sh = 400;
+    sc.width = sw; sc.height = sh;
+    const c = sc.getContext('2d');
+    const g = c.createLinearGradient(0, 0, 0, sh);
+    g.addColorStop(0, '#fff6e8'); g.addColorStop(1, '#ffdfae');
+    c.fillStyle = g; c.fillRect(0, 0, sw, sh);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+
+    const recent = progress.getRecent(7);
+    const streak = progress.getStreak();
+    const weekWords = recent.reduce((a, d) => a + d.words, 0);
+    const weekDur = recent.reduce((a, d) => a + (d.duration || 0), 0);
+    const weekGames = recent.reduce((a, d) => a + (d.letterGames || 0), 0);
+    let wp = 0, wc = 0;
+    recent.forEach((d) => { wp += d.practice; wc += d.correct; });
+    const acc = wp > 0 ? Math.round(wc * 100 / wp) : 0;
+
+    c.fillStyle = '#5a2d00'; c.font = 'bold 40px sans-serif';
+    c.fillText('我的英语周报', sw / 2, 46);
+    c.fillStyle = '#b99274'; c.font = '20px sans-serif';
+    c.fillText('字母拼拼 · 最近 7 天', sw / 2, 80);
+
+    // 三个关键数字
+    const stats = [
+      { v: String(weekWords), l: '本周学了' },
+      { v: acc + '%', l: '正确率' },
+      { v: String(streak), l: '连续天数' }
+    ];
+    stats.forEach((s, i) => {
+      const cx = sw * (0.22 + i * 0.28);
+      c.fillStyle = '#ff7a18'; c.font = 'bold 38px sans-serif';
+      c.fillText(s.v, cx, 132);
+      c.fillStyle = '#8a5a2b'; c.font = '19px sans-serif';
+      c.fillText(s.l, cx, 168);
+    });
+
+    // 7 天柱状图
+    const chartTop = 206, chartH = 102;
+    const barW = 34, gap = (sw - 80 - barW * 7) / 6;
+    let maxW = 5;
+    recent.forEach((d) => { if (d.words > maxW) maxW = d.words; });
+    const WD = ['日', '一', '二', '三', '四', '五', '六'];
+    recent.forEach((d, i) => {
+      const x = 40 + i * (barW + gap) + barW / 2;
+      const bh = d.words > 0 ? Math.max(6, Math.round(chartH * d.words / maxW)) : 0;
+      if (bh > 0) {
+        c.fillStyle = (i === recent.length - 1) ? '#ff7a18' : 'rgba(255,150,70,0.65)';
+        c.fillRect(x - barW / 2, chartTop + chartH - bh, barW, bh);
+        c.fillStyle = '#c85a0c'; c.font = '15px sans-serif';
+        c.fillText(String(d.words), x, chartTop + chartH - bh - 12);
+      }
+      const p = String(d.day).split('-');
+      const wd = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay();
+      c.fillStyle = '#b99274'; c.font = '16px sans-serif';
+      c.fillText(WD[wd], x, chartTop + chartH + 18);
+    });
+
+    c.fillStyle = '#a06a33'; c.font = '18px sans-serif';
+    c.fillText('本周学习 ' + fmtDuration(weekDur) + ' · 字母游戏 ' + weekGames + ' 局', sw / 2, sh - 48);
+    c.fillStyle = '#b99274'; c.font = '16px sans-serif';
+    c.fillText('每天一点，进步看得见', sw / 2, sh - 22);
+
+    if (typeof sc.toTempFilePathSync === 'function') {
+      return sc.toTempFilePathSync({ x: 0, y: 0, width: sw, height: sh, destWidth: sw, destHeight: sh }) || '';
+    }
+    return '';
+  } catch (e) {
+    return '';
+  }
+}
+
+// 主动分享周报：生成周卡并调起转发面板；无图也能分享文案。
+function shareWeekly() {
+  const img = buildWeeklyImage();
+  const title = '我在「字母拼拼」连续学了 ' + progress.getStreak() + ' 天，一起加入吧';
+  try {
+    if (typeof adapter.shareAppMessage === 'function') {
+      adapter.shareAppMessage(Object.assign({ title: title, query: SHARE_QUERY }, img ? { imageUrl: img } : {}));
+    } else {
+      showToast('周报已生成，可从右上角菜单转发');
+    }
+  } catch (e) {
+    showToast('分享暂不可用，请稍后再试');
+  }
 }
 
 // 初始化分享能力：打开右上角菜单、设置被动/朋友圈卡片、预生成转发图。
@@ -5774,8 +6768,22 @@ if (typeof module !== 'undefined') {
       done: function () { return flashDone; },
       state: function () { return state; },
       // 首页（导航页）三张卡：先重画一帧拿到最新命中区
-      navCards: function () { drawNav(); return navCards.map(function (c) { return { key: c.key, id: c.id, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },
-      goNav: function () { state = 'nav'; },
+      navCards: function () { drawNav(); return navCards.map(function (c) { return { key: c.key, id: c.id, prog: c.prog ? { known: c.prog.known, total: c.prog.total } : null, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },
+      goNav: function () { state = 'nav'; navScrollY = 0; navTouchStartY = null; navTouchMoved = false; navPendingCard = null; navChipDrag = null; },
+      // 家长设置：几何、进入、当前档位（供 check_settings_ui.js 校验）
+      navSettingsRect: function () { drawNav(); return navSettingsBtn; },
+      enterSettings: function () { enterSettings('nav'); },
+      settingsGeom: function () {
+        drawSettings();
+        return {
+          back: settingsBackBtn,
+          rows: settingsRowsBtns.map(function (r) { return { key: r.key, rect: { x: r.rect.x, y: r.rect.y, w: r.rect.w, h: r.rect.h } }; }),
+          opts: settingsOptsBtns.map(function (o) { return { field: o.field, idx: o.idx, rect: { x: o.rect.x, y: o.rect.y, w: o.rect.w, h: o.rect.h } }; }),
+          reset: settingsResetBtn
+        };
+      },
+      settingsGet: function () { return settings.get(); },
+      settingsActual: function () { return { volume: settings.volume(), rate: settings.rate(), gap: settings.gapMs(), theme: settings.theme(), eyeCare: settings.eyeCare(), ink: settings.ink() }; },
       // 模拟点击：走真实的命中判定入口（拼单词 → grade、点点 → dotConfig、掉落 → playing）
       tapAt: function (x, y) { handleTouchStart({ touches: [{ clientX: x, clientY: y }] }); },
       tapUp: function (x, y) { handleTouchEnd({ changedTouches: [{ clientX: x, clientY: y }] }); },
@@ -5828,8 +6836,52 @@ if (typeof module !== 'undefined') {
       spellModeCards: function () { drawSpellMode(); return spellModeCards.map(function (c) { return { mode: c.mode, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },      // 单词对对碰：真实起一局并回读棋盘几何（供 tools/check_match_layout.js 校验块高与居中）
       startMatch: function (cid) { startMatch(cid || SPELL_CHAPTERS[0].id); return matchBlocks.length; },
       matchCnText: matchCnText,
-      todayGeom: function () { drawToday(); return { state: state, back: todayBackBtn, review: todayReviewBtn, layout: todayLayout }; },
+      todayGeom: function () { drawToday(); return { state: state, back: todayBackBtn, review: todayReviewBtn, share: todayShareBtn, layout: todayLayout }; },
+      buildWeeklyImage: buildWeeklyImage,
+      // 结算页：几何与本局统计（供 check_gameover.js 校验）
+      gameoverGeom: function () { drawGameOver(); return { back: backBtn, restart: restartBtn, review: gameoverReviewBtn, state: state }; },
+      sessionInfo: function () { return { score: score, prev: sessionPrevScore, hits: sessionHits, misses: sessionMisses, startMs: sessionStartMs }; },
+      // 结束一局字母玩法（找字母 / 字母点点）：真实走 endGame（写最高分 + 记入学习记录）
+      finishGame: function (mode, sc) {
+        lastMode = (mode === 'dot') ? 'dot' : 'drop';
+        score = Number(sc) || 0;
+        sessionRecorded = false;
+        endGame();
+      },
+      endGameNow: function () { endGame(); },
+      // 学习时长累计：自检可直接喂时间戳（真实运行由主循环调用）
+      learnTick: function (t) { learnTick(t); },
+      learnAcc: function () { return learnAccMs; },
+      learnFlush: function () { flushLearnTime(); },
+      forceGameover: function (opts) {
+        opts = opts || {};
+        state = 'gameover';
+        lastMode = opts.dot ? 'dot' : 'drop';
+        score = opts.score != null ? opts.score : 0;
+        sessionPrevScore = opts.prev != null ? opts.prev : 0;
+        sessionHits = opts.hits != null ? opts.hits : 0;
+        sessionMisses = opts.misses != null ? opts.misses : 0;
+        sessionStartMs = opts.elapsedMs ? Math.max(1, nowMs() - opts.elapsedMs) : nowMs();
+      },
       enterToday: function () { enterToday(); },
+      // 听音辨音：进入 / 读当前题目 / 作答 / 下一题 / 命中几何
+      enterMinPair: function (gid) { enterMinPair(gid || currentGradeId); },
+      minpairState: function () {
+        drawMinPair();
+        const q = mpQueue[mpIdx];
+        return {
+          state: state, grade: mpGrade, idx: mpIdx, total: mpQueue.length,
+          answer: mpAnswer, picked: mpPicked, right: mpRight,
+          question: q ? { a: q.a, b: q.b, diff: q.diff } : null,
+          choices: mpChoiceRects.map(function (c) { return { word: c.word, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }),
+          replay: mpReplayBtn, next: mpNextBtn, back: mpBackBtn
+        };
+      },
+      minpairPick: function (word) { mpPick(word); },
+      minpairNext: function () { mpNext(); },
+      // 首页整页滚动：读取当前偏移与最大可滚
+      navScroll: function () { drawNav(); return { y: navScrollY, max: navMaxScrollY }; },
+      setNavScroll: function (y) { navScrollY = y; },
       matchGeom: function () {
         return {
           rows: matchRows,

@@ -61,8 +61,8 @@ const book = dbg.navBook();
 assert.strictEqual(book, expect, '恢复的册应是 ' + expect + '，实际 ' + book);
 
 const units = dbg.navCards().filter((c) => c.key === 'unit');
-assert.deepStrictEqual(units.map((c) => c.id), BOOKS[expect].chapters.map((u) => u.id).concat(['all']),
-  '单元卡应是该册的单元 + 「全部单元」（最后一张）');
+assert.deepStrictEqual(units.map((c) => c.id), BOOKS[expect].chapters.map((u) => u.id).concat(['all', '__minpair']),
+  '单元卡应是该册的单元 + 「全部单元」+「听音辨音」（末两张）');
 
 const chips = dbg.bookChips();
 assert.strictEqual(chips.length, 6, '六册 chip 仍应都在');

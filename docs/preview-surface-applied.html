@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>白底板 surface() 改造对照</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 918px; background: #f4f4f4; font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 26px 24px 30px; color: #3a2a1a;
+  }
+  h1 { font-size: 21px; font-weight: 500; margin-bottom: 6px; }
+  .sub { font-size: 12.5px; color: #7a6a5a; line-height: 1.7; margin-bottom: 20px; }
+  .row { margin-bottom: 26px; }
+  .rowhead { font-size: 13.5px; color: #5a4a3a; margin-bottom: 9px; display: flex; gap: 10px; align-items: baseline; }
+  .rowhead b { font-weight: 600; font-size: 14.5px; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 5px; }
+  .tag.n { background: #ffe8cc; color: #a35a10; }
+  .tag.e { background: #dcecd2; color: #4a7038; }
+  .phones { display: flex; gap: 24px; }
+  .phone { width: 375px; height: 812px; border-radius: 26px; overflow: hidden; position: relative; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+  .screen { position: absolute; inset: 0; padding: 58px 20px 0; }
+  .title { font-size: 30px; color: #5a2d00; }
+  .sub2 { font-size: 14px; color: #8a5a2b; margin-top: 6px; }
+  .card { border-radius: 14px; padding: 12px 14px; margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  .card .k { font-size: 19px; color: #4a2a08; }
+  .card .v { font-size: 13px; color: #8a5a2b; margin-top: 3px; }
+  .card .num { margin-left: auto; font-size: 21px; color: #c2570c; }
+  .chips { display: flex; gap: 8px; margin-top: 12px; }
+  .chip { flex: 1; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: #6b4a26; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .unit { width: calc(50% - 5px); height: 62px; border-radius: 14px; background: #ff7a18; color: #fff;
+          padding: 8px 10px; position: relative; }
+  .unit .ut { font-size: 17px; }
+  .unit .un { font-size: 11px; opacity: .86; margin-top: 2px; }
+  .unit .bar { position: absolute; left: 10px; right: 10px; bottom: 7px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.30); }
+  .unit .bar i { display: block; height: 3px; border-radius: 2px; background: #fff; }
+  .unit .mn { position: absolute; right: 10px; top: 9px; font-size: 10px; color: rgba(255,255,255,.86); }
+  .search { height: 44px; border-radius: 12px; margin-top: 10px; display: flex; align-items: center; padding: 0 14px; font-size: 13px; color: #a08a72; }
+  .wrow { border-radius: 14px; padding: 9px 13px; margin-top: 9px; }
+  .wrow .w1 { font-size: 18px; color: #4a2a08; display: flex; align-items: center; gap: 7px; }
+  .wrow .w1 .sp { width: 15px; height: 15px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; }
+  .wrow .w1 .gr { margin-left: auto; font-size: 11px; color: #a08060; }
+  .wrow .w2 { font-size: 12.5px; color: #8a6a48; margin-top: 3px; }
+  .wrow .w3 { font-size: 10.5px; color: #a89078; margin-top: 3px; }
+  .note { margin-top: 8px; font-size: 11.5px; color: #8a7a6a; line-height: 1.75; }
+  code { background: #ececec; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 11.5px; }
+  td, th { border: 1px solid #ddd; padding: 4px 9px; text-align: left; }
+  th { background: #f0f0f0; font-weight: 500; }
+</style>
+</head>
+<body>
+<h1>白底板改造：所有卡片 / 行 / 浮层统一走 surface()，护眼模式跟着变</h1>
+<div class="sub">左列＝现在的正常模式（视觉零变化）；右列＝护眼模式（表面色由纯白换成暖绿白 237,244,230）。橙卡是主色块，不参与变化。</div>
+<div id="wrap"></div>
+<div class="note" id="notes"></div>
+<script>
+const SURF = { n: [255, 255, 255], e: [237, 244, 230] };
+const BG = { n: ['#fff3e0', '#ffe0b2'], e: ['#e2eed9', '#c7ddbb'] };
+function sf(kind, a) { const c = SURF[kind]; return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+
+function home(kind) {
+  const md = sf(kind, .95), sm = sf(kind, .82);
+  return `<div class="screen" style="background:linear-gradient(180deg,${BG[kind][0]},${BG[kind][1]})">
+    <div class="title">拼单词</div>
+    <div class="sub2">Join In 英语 · 六年级 · Unit 3</div>
+    <div class="card" style="background:${md}">
+      <div><div class="k">今日学习</div><div class="v">新学 8 · 复习 12 · 正确率 86%</div></div>
+      <div class="num">20</div>
+    </div>
+    <div class="card" style="background:${md}">
+      <div><div class="k">找字母</div><div class="v">听发音，点字母拼出单词</div></div>
+      <div class="num">›</div>
+    </div>
+    <div class="card" style="background:${md}">
+      <div><div class="k">拼单词</div><div class="v">看中文，把单词拼出来</div></div>
+      <div class="num">›</div>
+    </div>
+    <div class="chips">
+      <div class="chip" style="background:#ff7a18;color:#fff">六年级</div>
+      <div class="chip" style="background:${sm}">全部单元</div>
+      <div class="chip" style="background:${sm}">词典</div>
+    </div>
+    <div class="grid">
+      ${[['Unit 1', '颜色世界', .38, '8/21'], ['Unit 2', '我的家人', 1, '24/24'], ['Unit 3', '动物朋友', .55, '13/24'], ['Unit 4', '食物与饮料', .2, '5/25']]
+        .map(([u, n, p, m]) => `<div class="unit"><div class="ut">${u}</div><div class="un">${n}</div>
+        <div class="mn">${m}</div><div class="bar"><i style="width:${p * 100}%"></i></div></div>`).join('')}
+    </div>
+    <div class="card" style="background:${md};margin-top:12px">
+      <div><div class="k">查词典</div><div class="v">六个年级 944 词，中英互搜</div></div>
+      <div class="num">›</div>
+    </div>
+  </div>`;
+}
+
+function dict(kind) {
+  const md = sf(kind, .95), lg = sf(kind, .98), sm = sf(kind, .82);
+  const rows = [['butterfly', '[ˈbʌtəflaɪ]', '蝴蝶', '六年级 · Unit 3'], ['breakfast', '[ˈbrekfəst]', '早餐', '四年级 · Unit 2'],
+    ['autumn', '[ˈɔːtəm]', '秋天', '五年级 · Unit 4'], ['hospital', '[ˈhɒspɪtl]', '医院', '五年级 · Unit 2'],
+    ['yellow', '[ˈjeləʊ]', '黄色', '三年级 · Unit 1'], ['weekend', '[ˈwiːkend]', '周末', '六年级 · Unit 1']];
+  return `<div class="screen" style="background:linear-gradient(180deg,${BG[kind][0]},${BG[kind][1]})">
+    <div class="title">查词典</div>
+    <div class="sub2">六个年级 · 944 词</div>
+    <div class="search" style="background:${lg}">搜单词 / 中文…</div>
+    <div class="chips">
+      <div class="chip" style="background:#ff7a18;color:#fff">全部</div>
+      <div class="chip" style="background:${sm}">三年级</div>
+      <div class="chip" style="background:${sm}">四年级</div>
+      <div class="chip" style="background:${sm}">五年级</div>
+    </div>
+    ${rows.map(([w, ph, cn, u]) => `<div class="wrow" style="background:${md}">
+      <div class="w1">${w}<span class="sp" style="background:${sf(kind, .82)};color:#b4530a">▶</span><span class="gr">${u.split(' · ')[0]}</span></div>
+      <div class="w2">${ph} · ${cn}</div>
+      <div class="w3">${u}</div></div>`).join('')}
+  </div>`;
+}
+
+function wrong(kind) {
+  const md = sf(kind, .95), lg = sf(kind, .98);
+  const rows = [['shoulder', '肩膀', '错 3 次 · 六年级 Unit 2'], ['mountain', '山', '错 2 次 · 五年级 Unit 3'],
+    ['kitchen', '厨房', '错 2 次 · 四年级 Unit 4'], ['weather', '天气', '错 1 次 · 五年级 Unit 1'],
+    ['potato', '土豆', '错 1 次 · 三年级 Unit 5']];
+  return `<div class="screen" style="background:linear-gradient(180deg,${BG[kind][0]},${BG[kind][1]})">
+    <div class="title">错题本</div>
+    <div class="sub2">待复习 5 个 · 辨音错词 3 个</div>
+    <div class="card" style="background:${lg};margin-top:14px">
+      <div><div class="k">开始复习</div><div class="v">按错误次数从高到低</div></div>
+      <div class="num">›</div>
+    </div>
+    ${rows.map(([w, cn, meta]) => `<div class="card" style="background:${md};display:block">
+      <div class="k" style="font-size:18px">${w}</div>
+      <div class="v">${cn}</div>
+      <div class="v" style="font-size:11px;color:#a89078">${meta}</div></div>`).join('')}
+  </div>`;
+}
+
+const PAGES = [['首页', home], ['查词典', dict], ['错题本', wrong]];
+const wrap = document.getElementById('wrap');
+PAGES.forEach(([name, fn]) => {
+  wrap.insertAdjacentHTML('beforeend', `<div class="row">
+    <div class="rowhead"><b>${name}</b><span class="tag n">正常模式</span><span class="tag e">护眼模式</span></div>
+    <div class="phones"><div class="phone">${fn('n')}</div><div class="phone">${fn('e')}</div></div>
+  </div>`);
+});
+
+// 亮度表
+const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+const mix = (fg, bg, a) => fg.map((v, i) => Math.round(v * a + bg[i] * (1 - a)));
+const bgN = [255, 243, 224], bgE = [226, 238, 217];
+const cardN = mix([255, 255, 255], bgN, .95), cardE_old = mix([255, 255, 255], bgE, .95), cardE_new = mix([237, 244, 230], bgE, .95);
+document.getElementById('notes').innerHTML = `
+<b>实测亮度差（0.299R + 0.587G + 0.114B，卡片按 0.95 档叠在背景上）</b>
+<table>
+  <tr><th>场景</th><th>背景</th><th>卡片</th><th>亮度差</th></tr>
+  <tr><td>正常模式</td><td>${lum(...bgN).toFixed(1)}</td><td>${lum(...cardN).toFixed(1)}</td><td>${(lum(...cardN) - lum(...bgN)).toFixed(1)}</td></tr>
+  <tr><td>护眼 · 改前（卡片纯白）</td><td>${lum(...bgE).toFixed(1)}</td><td>${lum(...cardE_old).toFixed(1)}</td><td>${(lum(...cardE_old) - lum(...bgE)).toFixed(1)}</td></tr>
+  <tr><td>护眼 · 改后（表面色跟背景）</td><td>${lum(...bgE).toFixed(1)}</td><td>${lum(...cardE_new).toFixed(1)}</td><td>${(lum(...cardE_new) - lum(...bgE)).toFixed(1)}</td></tr>
+</table>
+<div style="margin-top:9px"><b>落地的三档</b>：<code>0.98</code> 浮层与输入栏 / <code>0.95</code> 内容卡与按钮 / <code>0.82</code> 小控件（chip、返回键、轻条）。
+原来散在 17 档透明度，底板部分全部并到这三档；白描边、白字、遮罩（0.22 / 0.30 / 0.50 / 0.55 / 0.6 / 0.72 / 0.78 / 0.85 / 0.86 / 0.92）不属底板，保持原样，因为它们是橙卡上的高光与文字，不随背景走。</div>`;
+</script>
+</body>
+</html>

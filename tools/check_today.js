@@ -114,6 +114,27 @@ test('点细条 → 学习记录页，返回键与底部按钮都在安全区内
   assert.ok(g.review.w >= 120 && g.review.h >= 40, '底部按钮应够大，实际 ' + g.review.w + 'x' + g.review.h);
 });
 
+test('学习记录四个区块：今日 / 近7天 / 今日玩法分布 / 累计，依次不重叠且在安全区', () => {
+  progress.clearAll();
+  progress.recordCorrect('g3', 'apple', '苹果', 'spell');
+  progress.recordWrong('g3', 'cat', '猫', 'minpair');
+  dbg.enterToday();
+  const g = dbg.todayGeom();
+  const L = g.layout;
+  assert.ok(L && L.c4y !== undefined && L.c4h >= 50, '应有累计卡几何');
+  assert.ok(L.c1y + L.c1h < L.c2y, '今日卡应在近 7 天上方');
+  assert.ok(L.c2y + L.c2h < L.c3y, '近 7 天应在今日玩法分布上方');
+  assert.ok(L.c3y + L.c3h < L.c4y, '今日玩法分布应在累计卡上方');
+  assert.ok(L.c4y + L.c4h < L.reviewY, '累计卡应在底部按钮上方');
+  assert.ok(L.c4y + L.c4h <= CONTENT_BOTTOM + 0.5, '累计卡应在安全区内');
+  assert.ok(L.c3h >= 140, '玩法分布卡应足够高放下 2×3 选项');
+  const td = progress.getToday();
+  assert.ok(td.byMode.spell && td.byMode.spell.p === 1, '拼单词应计入玩法分布');
+  assert.ok(td.byMode.minpair && td.byMode.minpair.p === 1, '辨音应计入玩法分布');
+  assert.strictEqual(td.newWords, 1, '今日新学应为 1（apple）');
+  assert.ok(progress.getStats().known >= 1, '累计认识应 >=1');
+});
+
 // ---------- 3) 首页文案分档 ----------
 test('首页文案：未学显示「还没开始」，学了显示词数', () => {
   progress.clearAll();

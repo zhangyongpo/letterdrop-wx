@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1120px; background: #fbfaf8;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #33291f;
+    padding: 30px 34px 34px;
+  }
+  h1 { font-size: 23px; font-weight: 600; letter-spacing: .3px; }
+  .lede { font-size: 13px; color: #7a6a58; line-height: 1.8; margin-top: 8px; }
+  .lede b { color: #33291f; font-weight: 600; }
+  h2 { font-size: 14.5px; font-weight: 600; margin: 26px 0 12px; padding-left: 9px; border-left: 3px solid #ff7a18; line-height: 1; }
+  .hint { font-size: 12px; color: #8d7d6b; line-height: 1.85; margin-top: 7px; }
+  .sw-set { display: flex; flex-wrap: wrap; gap: 7px; }
+  .sw { width: 96px; border-radius: 7px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+  .sw .c { height: 34px; }
+  .sw .t { padding: 4px 6px 5px; }
+  .sw .v { font-size: 9.5px; color: #6b5b4a; font-family: ui-monospace, monospace; }
+  .sw .n { font-size: 9.5px; color: #a2907c; margin-top: 1px; }
+  .sw.dup { outline: 2px solid #e53935; }
+  .sw.dup .v { color: #c0392b; }
+  .row { display: flex; gap: 18px; }
+  .col { flex: 1; }
+  .box { background: #fff; border: 1px solid #eee6dc; border-radius: 11px; padding: 13px 15px; }
+  .box h3 { font-size: 12.5px; font-weight: 600; color: #5a4630; margin-bottom: 9px; }
+  .box p { font-size: 11.5px; color: #7a6a58; line-height: 1.8; }
+  .strip { display: flex; height: 26px; border-radius: 5px; overflow: hidden; margin-bottom: 8px; }
+  .strip i { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #f0eae2; }
+  th { color: #9a8a76; font-weight: 500; font-size: 11px; }
+  td code { font-family: ui-monospace, monospace; font-size: 10.5px; color: #5a4630; background: #f6f2ec; padding: 1px 5px; border-radius: 4px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+  .cards { display: flex; gap: 14px; align-items: center; }
+  .unit { width: 167px; height: 65px; border-radius: 14px; padding: 9px 12px; position: relative; }
+  .unit .u1 { font-size: 17px; }
+  .unit .u2 { font-size: 11px; margin-top: 1px; }
+  .unit .mn { position: absolute; right: 12px; top: 10px; font-size: 10px; }
+  .unit .bar { position: absolute; left: 12px; right: 12px; bottom: 7px; height: 3px; border-radius: 2px; }
+  .unit .bar i { display: block; height: 3px; border-radius: 2px; }
+  .cap { font-size: 11px; color: #8d7d6b; margin-top: 7px; line-height: 1.7; }
+  .cap b { color: #33291f; }
+</style>
+</head>
+<head><title>配色体检</title></head>
+<body>
+<h1>配色体检：120 种色值，真正在承载语义的只有 5 类</h1>
+<div class="lede">
+  扫描 <code style="font-family:ui-monospace;font-size:11.5px">game.js</code> 全量颜色字面量（不含白底板）：共 <b>120 种</b>。页面之间“看着不齐”的根因不是那片橙色，而是
+  <b>同一个语义被画成了十几种色值</b>——跨页时眼睛能察觉差异，但说不出哪里不对。
+</div>
+
+<h2>一、真正成体系的部分（占八成用量，且很稳）</h2>
+<div class="sw-set">
+  <div class="sw"><div class="c" style="background:#ff7a18"></div><div class="t"><div class="v">#ff7a18</div><div class="n">主橙 ×46</div></div></div>
+  <div class="sw"><div class="c" style="background:#5a2d00"></div><div class="t"><div class="v">#5a2d00</div><div class="n">标题棕 ×41</div></div></div>
+  <div class="sw"><div class="c" style="background:#8a5a2b"></div><div class="t"><div class="v">#8a5a2b</div><div class="n">正文棕 ×38</div></div></div>
+  <div class="sw"><div class="c" style="background:#2e7d32"></div><div class="t"><div class="v">#2e7d32</div><div class="n">正确绿 ×17</div></div></div>
+  <div class="sw"><div class="c" style="background:#c0392b"></div><div class="t"><div class="v">#c0392b</div><div class="n">错误红 ×12</div></div></div>
+  <div class="sw"><div class="c" style="background:#a06a33"></div><div class="t"><div class="v">#a06a33</div><div class="n">次级棕 ×13</div></div></div>
+  <div class="sw"><div class="c" style="background:#b99274"></div><div class="t"><div class="v">#b99274</div><div class="n">弱棕 ×13</div></div></div>
+  <div class="sw"><div class="c" style="background:linear-gradient(180deg,#fff3e0,#ffe0b2)"></div><div class="t"><div class="v">#fff3e0→#ffe0b2</div><div class="n">全局背景（唯一）</div></div></div>
+</div>
+<div class="hint">背景只有一条渐变、标题/正文/强调三档棕也基本固定 —— 骨架是统一的。问题在骨架之外的“填充色”。</div>
+
+<h2>二、同一个意思，画了十几种色</h2>
+<div class="row">
+  <div class="col" style="flex:1.55">
+    <div class="box">
+      <h3>「棕色文字 / 线条」共有 15 种，肉眼几乎分不出</h3>
+      <div class="sw-set" style="gap:5px">
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#5a2d00"></div><div class="t"><div class="v">#5a2d00</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#4a2a0a"></div><div class="t"><div class="v">#4a2a0a</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#3d2b1f"></div><div class="t"><div class="v">#3d2b1f</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#8a5a2b"></div><div class="t"><div class="v">#8a5a2b</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#9a6a3a"></div><div class="t"><div class="v">#9a6a3a</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a06a33"></div><div class="t"><div class="v">#a06a33</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a8703a"></div><div class="t"><div class="v">#a8703a</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a9713d"></div><div class="t"><div class="v">#a9713d</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a3764a"></div><div class="t"><div class="v">#a3764a</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a8917a"></div><div class="t"><div class="v">#a8917a</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a98261"></div><div class="t"><div class="v">#a98261</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#b08968"></div><div class="t"><div class="v">#b08968</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#b99274"></div><div class="t"><div class="v">#b99274</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#c0a486"></div><div class="t"><div class="v">#c0a486</div></div></div>
+        <div class="sw" style="width:fit-content;min-width:78px"><div class="c" style="background:#a8a29e"></div><div class="t"><div class="v">#a8a29e</div></div></div>
+      </div>
+      <p style="margin-top:9px">词典页的次级棕是 <code style="font-family:ui-monospace;font-size:10px">#c0a486</code>，今日页是 <code style="font-family:ui-monospace;font-size:10px">#a98261</code>，进度页是 <code style="font-family:ui-monospace;font-size:10px">#a8917a</code> —— 三页的“说明文字”看起来都偏灰，但灰得不一样。这类差异单看每页都合理，连起来翻就觉得脏。</p>
+    </div>
+  </div>
+  <div class="col" style="flex:1">
+    <div class="box" style="margin-bottom:12px">
+      <h3>绿色 4 套（其中两个只差 1 位，明显是误抄）</h3>
+      <div class="strip"><i style="background:#2e7d32"></i><i style="background:#2e9e4f"></i><i style="background:#2e9d4f"></i><i style="background:#4caf50"></i><i style="background:#66bb6a"></i><i style="background:#c8e6c9"></i></div>
+      <p><code style="font-family:ui-monospace;font-size:10px">#2e9e4f</code>（结算页）与 <code style="font-family:ui-monospace;font-size:10px">#2e9d4f</code>（闪卡）是同一种绿，写差了 1 个字符。</p>
+    </div>
+    <div class="box" style="margin-bottom:12px">
+      <h3>红色 4 套</h3>
+      <div class="strip"><i style="background:#c0392b"></i><i style="background:#e53935"></i><i style="background:#c62828"></i><i style="background:#e74c3c"></i></div>
+      <p>“答错”用 <code style="font-family:ui-monospace;font-size:10px">#c0392b</code>，“错误描边”用 <code style="font-family:ui-monospace;font-size:10px">#e53935</code>，辨音页又是 <code style="font-family:ui-monospace;font-size:10px">#c62828</code>。</p>
+    </div>
+    <div class="box">
+      <h3>灰色 3 套做同一件事（禁用态）</h3>
+      <div class="strip"><i style="background:#5f5f5f"></i><i style="background:#6f6f6f"></i><i style="background:#555555"></i><i style="background:#cfcfcf"></i><i style="background:#bbbbbb"></i></div>
+      <p>未启用的卡底 <code style="font-family:ui-monospace;font-size:10px">#cfcfcf</code> + 字 <code style="font-family:ui-monospace;font-size:10px">#5f5f5f</code>，但两处写成 <code style="font-family:ui-monospace;font-size:10px">#6f6f6f</code>、退出确认框写 <code style="font-family:ui-monospace;font-size:10px">#555555</code>。</p>
+    </div>
+  </div>
+</div>
+
+<h2>三、主色的透明度散成 11 档（和之前白底板同一个毛病）</h2>
+<div class="box">
+  <div class="strip" style="height:30px">
+    <i style="background:rgba(255,122,24,0.14)"></i><i style="background:rgba(255,122,24,0.16)"></i><i style="background:rgba(255,122,24,0.20)"></i>
+    <i style="background:rgba(255,122,24,0.28)"></i><i style="background:rgba(255,122,24,0.35)"></i><i style="background:rgba(255,122,24,0.38)"></i>
+    <i style="background:rgba(255,122,24,0.45)"></i><i style="background:rgba(255,122,24,0.5)"></i><i style="background:rgba(255,122,24,0.55)"></i>
+    <i style="background:rgba(255,122,24,0.65)"></i><i style="background:rgba(255,122,24,0.9)"></i>
+  </div>
+  <p>同样一句 <code style="font-family:ui-monospace;font-size:10px">rgba(255,122,24,α)</code>，α 从 0.14 到 0.9 铺了 11 档，用在描边、底纹、选中态、强调字上。收成 <b>0.5 边框 / 0.35 底纹 / 0.9 强调</b> 三档就够，语义反而更清楚“这层是线、是面、还是字”。</p>
+</div>
+
+<h2>四、那片橙：问题不在颜色，在“面积”</h2>
+<div class="row">
+  <div class="col">
+    <div class="box">
+      <h3>现状：整块实心橙 + 白字</h3>
+      <div class="cards">
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">Unit 1</div><div class="u2" style="color:rgba(255,255,255,.78)">颜色世界</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">8/21</div>
+          <div class="bar" style="background:rgba(255,255,255,.30)"><i style="width:38%;background:#fff"></i></div>
+        </div>
+      </div>
+      <div class="cap">首页 8~9 张单元卡全部实心橙，橙色从“强调色”变成“背景墙”；卡上白字对比只有 <b>2.6:1</b>。</div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="box">
+      <h3>建议：浅橙底 + 深棕字 + 橙进度条</h3>
+      <div class="cards">
+        <div class="unit" style="background:rgba(255,122,24,.12);border:2px solid rgba(255,122,24,.5)">
+          <div class="u1" style="color:#5a2d00">Unit 1</div><div class="u2" style="color:#8a5a2b">颜色世界</div>
+          <div class="mn" style="color:#a06a33">8/21</div>
+          <div class="bar" style="background:rgba(255,122,24,.22)"><i style="width:38%;background:#ff7a18"></i></div>
+        </div>
+      </div>
+      <div class="cap">橙回归“点和线”：只在进度条、主按钮、当前单元上实心。<b>文字对比升到 9.4:1</b>，整屏也不再是一堵橙墙。</div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="box">
+      <h3>字母色盘（8 色彩虹）</h3>
+      <div class="strip" style="height:22px"><i style="background:#ff7a18"></i><i style="background:#ff5252"></i><i style="background:#42a5f5"></i><i style="background:#66bb6a"></i><i style="background:#ab47bc"></i><i style="background:#ffca28"></i><i style="background:#26c6da"></i><i style="background:#ec407a"></i></div>
+      <div class="cap">字母方块随机上 8 种饱和色，是页面里唯一的“彩色区”。<b>建议保留</b>——它是游戏化需要（字母靠颜色区分），但可以把 8 色统一降到同一明度，避免有的刺眼有的发闷。</div>
+    </div>
+  </div>
+</div>
+
+<h2>五、收敛方案：120 种 → 20 个 token</h2>
+<div class="box">
+  <table>
+    <tr><th style="width:88px">语义</th><th style="width:250px">取值</th><th>替换掉</th></tr>
+    <tr><td><span class="dot" style="background:#ff7a18"></span>主色</td><td><code>brand</code> #ff7a18 / <code>brandDeep</code> #c85a0c / <code>brandSoft</code> rgba(255,122,24,.12)</td><td>#c2410c #d84315 #b45309 #b06a2b 等 4 个偏色橙</td></tr>
+    <tr><td><span class="dot" style="background:#5a2d00"></span>文字</td><td><code>ink</code> #5a2d00 / <code>ink2</code> #8a5a2b / <code>ink3</code> #a06a33 / <code>ink4</code> #b99274</td><td>15 种棕字（#4a2a0a #3d2b1f #9a6a3a #a8703a #a9713d #a3764a #a8917a #a98261 #b08968 #c0a486 #a8a29e 等）</td></tr>
+    <tr><td><span class="dot" style="background:#2e7d32"></span>正确</td><td><code>ok</code> #2e7d32 / <code>okSoft</code> #c8e6c9</td><td>#2e9e4f #2e9d4f #4caf50 #66bb6a #c6f0c8</td></tr>
+    <tr><td><span class="dot" style="background:#c0392b"></span>错误</td><td><code>bad</code> #c0392b / <code>badSoft</code> #ffe0dc</td><td>#e53935 #c62828 #e74c3c #ff5252 #ffcdcd</td></tr>
+    <tr><td><span class="dot" style="background:#1e88e5"></span>输入</td><td><code>info</code> #1e88e5 / <code>infoSoft</code> #e3f2fd</td><td>#1565c0 #42a5f5 #26c6da（只在拼写/词典/配对用）</td></tr>
+    <tr><td><span class="dot" style="background:#cfcfcf"></span>禁用</td><td><code>off</code> #cfcfcf / <code>offInk</code> #6f6f6f</td><td>#5f5f5f #555555 #bbbbbb #eeeeee</td></tr>
+    <tr><td>主色透明度</td><td>0.5 边框 / 0.35 底纹 / 0.9 强调</td><td>11 档 α</td></tr>
+  </table>
+  <p style="margin-top:10px">改动量：约 130 处色值替换，全在绘制层，不动数据与逻辑。可加一条静态断言（只允许 token 白名单里的色值），和 surface 那次一个做法。</p>
+</div>
+
+<div class="hint" style="margin-top:18px">
+  <b>优先级建议</b>：① 15 种棕字 → 4 档（跨页一致性收益最大，用户最容易察觉）　② 绿色/红色/灰色去重（顺手，纯改名）　③ 主色透明度收 3 档　④ 单元卡改浅底（观感变化最大，但也最需要你拍板）　⑤ 字母 8 色统一明度（可选）。
+</div>
+</body>
+</html>

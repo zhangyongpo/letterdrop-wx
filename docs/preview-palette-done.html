@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>配色收敛结果</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1060px; background: #fbfaf8; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #33291f; padding: 28px 32px 32px; }
+  h1 { font-size: 22px; font-weight: 600; }
+  .lede { font-size: 13px; color: #7a6a58; line-height: 1.8; margin-top: 7px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 24px 0 12px; padding-left: 9px; border-left: 3px solid #ff7a18; line-height: 1; }
+  .grid { display: flex; gap: 14px; }
+  .card { background: #fff; border: 1px solid #eee6dc; border-radius: 11px; padding: 13px 15px; flex: 1; }
+  .card h3 { font-size: 12.5px; color: #5a4630; font-weight: 600; margin-bottom: 8px; }
+  .big { font-size: 26px; font-weight: 600; letter-spacing: -.5px; }
+  .big small { font-size: 12px; font-weight: 400; color: #a2907c; margin-left: 4px; }
+  .from { color: #b0a090; font-size: 11.5px; margin-top: 3px; }
+  .strip { display: flex; height: 26px; border-radius: 5px; overflow: hidden; margin: 9px 0 6px; }
+  .strip i { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid #f2ece4; }
+  th { color: #9a8a76; font-weight: 500; font-size: 11px; }
+  code { font-family: ui-monospace, monospace; font-size: 10.5px; color: #5a4630; background: #f6f2ec; padding: 1px 5px; border-radius: 4px; }
+  .phone { width: 320px; padding: 16px 14px 18px; border-radius: 18px; background: linear-gradient(180deg, #fff3e0, #ffe0b2); }
+  .ph-title { font-size: 22px; color: #5a2d00; }
+  .ph-sub { font-size: 12px; color: #8a5a2b; margin-top: 3px; }
+  .ug { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .unit { width: calc(50% - 4px); height: 65px; border-radius: 14px; padding: 9px 11px; position: relative; }
+  .unit .u1 { font-size: 16px; }
+  .unit .u2 { font-size: 10.5px; margin-top: 1px; }
+  .unit .mn { position: absolute; right: 11px; top: 10px; font-size: 9.5px; }
+  .unit .bar { position: absolute; left: 11px; right: 11px; bottom: 7px; height: 3px; border-radius: 2px; }
+  .unit .bar i { display: block; height: 3px; border-radius: 2px; }
+  .cap { font-size: 11px; color: #8d7d6b; margin-top: 8px; line-height: 1.75; }
+  .cap b { color: #33291f; }
+  .letters { display: flex; gap: 7px; }
+  .lt { width: 46px; height: 46px; border-radius: 11px; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .muted { color: #a09080; }
+</style>
+</head>
+<body>
+<h1>配色收敛：120 种色值 → 88 种，语义色从 27 个降到 12 个</h1>
+<div class="lede">分五步做完：棕字 15→4 档、绿/红/灰/偏色橙去重、主色透明度 11→3 档、单元卡改浅橙底、字母盘统一明度。全部为绘制层改动，构建通过。</div>
+
+<h2>一、语义色收敛对照</h2>
+<div class="grid">
+  <div class="card">
+    <h3>棕色文字 / 线条</h3>
+    <div class="big">15 → 4<small>档</small></div>
+    <div class="from">#5a2d00 / #8a5a2b / #a06a33 / #b99274</div>
+    <div class="strip"><i style="background:#5a2d00"></i><i style="background:#8a5a2b"></i><i style="background:#a06a33"></i><i style="background:#b99274"></i></div>
+    <div class="from">合并掉 #4a2a0a #3d2b1f #9a6a3a #a8703a #a9713d #a3764a #a8917a #a98261 #b08968 #c0a486 等</div>
+  </div>
+  <div class="card">
+    <h3>绿色（正确）</h3>
+    <div class="big">4 → 2<small>档</small></div>
+    <div class="from">#2e7d32 / #c8e6c9</div>
+    <div class="strip"><i style="background:#2e7d32"></i><i style="background:#c8e6c9"></i></div>
+    <div class="from">含 <code>#2e9e4f</code> 与 <code>#2e9d4f</code> 那对只差 1 位的误抄</div>
+  </div>
+  <div class="card">
+    <h3>红色（错误）</h3>
+    <div class="big">4 → 2<small>档</small></div>
+    <div class="from">#c0392b / #ffe0dc</div>
+    <div class="strip"><i style="background:#c0392b"></i><i style="background:#ffe0dc"></i></div>
+    <div class="from">合并掉 #e53935 #c62828 #e74c3c</div>
+  </div>
+  <div class="card">
+    <h3>主色透明度</h3>
+    <div class="big">11 → 3<small>档</small></div>
+    <div class="from">0.18 底纹 / 0.45 描边 / 0.9 强调</div>
+    <div class="strip"><i style="background:rgba(255,122,24,.18)"></i><i style="background:rgba(255,122,24,.45)"></i><i style="background:rgba(255,122,24,.9)"></i></div>
+    <div class="from">原来 0.14 到 0.9 铺了 11 档</div>
+  </div>
+</div>
+
+<h2>二、单元卡：橙从「背景墙」回到「强调色」</h2>
+<div class="grid" style="align-items:flex-start">
+  <div>
+    <div class="phone">
+      <div class="ph-title">Unit 1</div>
+      <div class="ph-sub">Greetings</div>
+      <div class="ug">
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">Unit 1</div><div class="u2" style="color:rgba(255,255,255,.78)">Greetings</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">8/21</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:38%;background:#fff"></i></div></div>
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">Unit 2</div><div class="u2" style="color:rgba(255,255,255,.78)">Colours</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">24/24</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:100%;background:#fff"></i></div></div>
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">Unit 3</div><div class="u2" style="color:rgba(255,255,255,.78)">Animals</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">13/24</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:54%;background:#fff"></i></div></div>
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">Unit 4</div><div class="u2" style="color:rgba(255,255,255,.78)">Food</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">5/25</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:20%;background:#fff"></i></div></div>
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">Unit 5</div><div class="u2" style="color:rgba(255,255,255,.78)">Family</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">0/22</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"></div></div>
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">全部单元</div><div class="u2" style="color:rgba(255,255,255,.78)">All</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">50/116</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:43%;background:#fff"></i></div></div>
+      </div>
+    </div>
+    <div class="cap"><b>改前</b>：6 张全实心橙，橙色占屏近半，白字对比 2.6:1</div>
+  </div>
+  <div>
+    <div class="phone">
+      <div class="ph-title">Unit 1</div>
+      <div class="ph-sub">Greetings</div>
+      <div class="ug">
+        <div class="unit" style="background:rgba(255,122,24,.18);border:2px solid rgba(255,122,24,.45)">
+          <div class="u1" style="color:#5a2d00">Unit 1</div><div class="u2" style="color:#8a5a2b">Greetings</div>
+          <div class="mn" style="color:#a06a33">8/21</div>
+          <div class="bar" style="background:rgba(255,122,24,.18)"><i style="width:38%;background:#ff7a18"></i></div></div>
+        <div class="unit" style="background:rgba(255,122,24,.18);border:2px solid rgba(255,122,24,.45)">
+          <div class="u1" style="color:#5a2d00">Unit 2</div><div class="u2" style="color:#8a5a2b">Colours</div>
+          <div class="mn" style="color:#a06a33">24/24</div>
+          <div class="bar" style="background:rgba(255,122,24,.18)"><i style="width:100%;background:#ff7a18"></i></div></div>
+        <div class="unit" style="background:rgba(255,122,24,.18);border:2px solid rgba(255,122,24,.45)">
+          <div class="u1" style="color:#5a2d00">Unit 3</div><div class="u2" style="color:#8a5a2b">Animals</div>
+          <div class="mn" style="color:#a06a33">13/24</div>
+          <div class="bar" style="background:rgba(255,122,24,.18)"><i style="width:54%;background:#ff7a18"></i></div></div>
+        <div class="unit" style="background:rgba(255,122,24,.18);border:2px solid rgba(255,122,24,.45)">
+          <div class="u1" style="color:#5a2d00">Unit 4</div><div class="u2" style="color:#8a5a2b">Food</div>
+          <div class="mn" style="color:#a06a33">5/25</div>
+          <div class="bar" style="background:rgba(255,122,24,.18)"><i style="width:20%;background:#ff7a18"></i></div></div>
+        <div class="unit" style="background:rgba(255,122,24,.18);border:2px solid rgba(255,122,24,.45)">
+          <div class="u1" style="color:#5a2d00">Unit 5</div><div class="u2" style="color:#8a5a2b">Family</div>
+          <div class="mn" style="color:#a06a33">0/22</div>
+          <div class="bar" style="background:rgba(255,122,24,.18)"></div></div>
+        <div class="unit" style="background:#ff7a18;border:2px solid rgba(255,255,255,.6)">
+          <div class="u1" style="color:#fff">全部单元</div><div class="u2" style="color:rgba(255,255,255,.78)">All</div>
+          <div class="mn" style="color:rgba(255,255,255,.86)">50/116</div>
+          <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:43%;background:#fff"></i></div></div>
+      </div>
+    </div>
+    <div class="cap"><b>改后</b>：单元浅底深棕字（对比 9.5:1），橙色只留在进度条和「全部单元」这一张主入口上</div>
+  </div>
+  <div style="width:250px">
+    <div class="card">
+      <h3>为什么留一张实心</h3>
+      <p style="font-size:11.5px;line-height:1.8;color:#7a6a58">一屏全浅底会失去落点，「全部单元」是整册合并练的主入口，语义最重，保留实心橙当视觉锚点。其余按单元区分，浅底足够。</p>
+      <h3 style="margin-top:12px">顺手做的</h3>
+      <p style="font-size:11.5px;line-height:1.8;color:#7a6a58">禁用态描边、进度轨道、掌握度数字都跟着换了档，避免浅底上再压白色元素。</p>
+    </div>
+  </div>
+</div>
+
+<h2>三、字母色盘：8 个色相，统一到同一明度</h2>
+<div class="card">
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;gap:22px;align-items:center">
+      <div style="width:110px;font-size:11.5px;color:#9a8a76">改前<br>HSL 明度 50%~66%</div>
+      <div class="letters">
+        <div class="lt" style="background:#ff7a18">A</div><div class="lt" style="background:#ff5252">B</div>
+        <div class="lt" style="background:#42a5f5">C</div><div class="lt" style="background:#66bb6a">D</div>
+        <div class="lt" style="background:#ab47bc">E</div><div class="lt" style="background:#ffca28">F</div>
+        <div class="lt" style="background:#26c6da">G</div><div class="lt" style="background:#ec407a">H</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:22px;align-items:center">
+      <div style="width:110px;font-size:11.5px;color:#9a8a76">改后<br>统一 56%，极差 0.2</div>
+      <div class="letters">
+        <div class="lt" style="background:#ff7c1f">A</div><div class="lt" style="background:#e93535">B</div>
+        <div class="lt" style="background:#2a99f4">C</div><div class="lt" style="background:#64b969">D</div>
+        <div class="lt" style="background:#b45ac4">E</div><div class="lt" style="background:#ffc71f">F</div>
+        <div class="lt" style="background:#3fccde">G</div><div class="lt" style="background:#eb3370">H</div>
+      </div>
+    </div>
+    <div style="font-size:11.5px;line-height:1.85;color:#7a6a58;border-top:1px solid #f2ece4;padding-top:9px">
+      色相全保留（橙红蓝绿紫黄青粉都在，孩子靠颜色区分字母不受影响），只把明度拉到一条线上 —— 原来 <code>#ff5252</code> 偏亮、<code>#26c6da</code> 偏闷，同一屏里显脏。
+    </div>
+  </div>
+</div>
+
+<h2>四、防回潮</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:230px">断言</th><th>规则</th></tr>
+    <tr><td>旧色值不得回流</td><td>25 个被合并掉的色值（<code>#2e9d4f</code> <code>#e53935</code> <code>#a98261</code> 等）再出现即报错</td></tr>
+    <tr><td>主色透明度只有三档</td><td><code>rgba(255,122,24,α)</code> 的 α 必须 ∈ {0.18, 0.45, 0.9}</td></tr>
+    <tr><td>字母盘同明度</td><td>8 色的 HSL 明度极差 ≤ 3 个百分点</td></tr>
+  </table>
+  <div class="cap" style="margin-top:9px">三条都加在 <code>tools/check_type.js</code>，跟原有的字阶、surface 断言一起在全量自检里跑。</div>
+</div>
+</body>
+</html>
