@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>每日复习闭环 · 首页入口</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: #f6f4f0; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #2b2620; padding: 24px 28px 30px; }
+  h1 { font-size: 20px; font-weight: 600; }
+  .lede { font-size: 12.5px; color: #6f6558; margin-top: 6px; line-height: 1.85; }
+  .cols { display: flex; gap: 24px; margin-top: 16px; align-items: flex-start; }
+  .cap { font-size: 12px; color: #6f6558; margin-bottom: 6px; }
+  .cap b { color: #2b2620; }
+  .phone { width: 344px; border-radius: 20px; padding: 15px 13px 16px; background: linear-gradient(#fff3e0, #ffe0b2); }
+  .phone.ink { background: #cdcac2; }
+  .t1 { font-size: 32px; color: #5a2d00; letter-spacing: .5px; }
+  .phone.ink .t1 { color: #272520; }
+  .t2 { font-size: 13px; color: #a06a33; margin-top: 4px; }
+  .phone.ink .t2 { color: #706d66; }
+
+  /* 今日学习条：高 44，圆角 12，白底 95% */
+  .today { position: relative; height: 44px; border-radius: 12px; background: rgba(255,255,255,.95);
+           border: 1.5px solid rgba(255,122,24,.45); margin-top: 12px; display: flex; align-items: center;
+           padding: 0 14px 0 16px; }
+  .phone.ink .today { background: #dddbd6; border: 1.5px solid #272520; }
+  .today .name { font-size: 22px; color: #c85a0c; }
+  .phone.ink .today .name { color: #272520; }
+  .today .sub { margin-left: auto; font-size: 13px; color: #a06a33; }
+  .phone.ink .today .sub { color: #706d66; }
+  .pill { position: absolute; right: 12px; top: 9px; width: 74px; height: 26px; border-radius: 13px;
+          background: #ff7a18; color: #fff; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .phone.ink .pill { background: #272520; color: #dddbd6; }
+  .today.has-pill .sub { margin-right: 92px; }
+
+  .label { font-size: 12px; color: #a06a33; margin-top: 12px; }
+  .phone.ink .label { color: #706d66; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  .cell { height: 52px; border-radius: 12px; background: #ff7a18; color: #fff; font-size: 15px;
+          display: flex; align-items: center; padding: 0 13px; }
+  .phone.ink .cell { background: #dddbd6; color: #272520; border: 1.5px solid #272520; }
+
+  .note { margin-top: 18px; display: flex; gap: 22px; }
+  .note .box { flex: 1; background: #fff; border-radius: 12px; padding: 13px 15px; border: 1px solid #e6ded1; }
+  .note h3 { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .note p { font-size: 12px; color: #5d5347; line-height: 1.85; }
+  .flow { margin-top: 14px; font-size: 12.5px; color: #4a4239; background: #fff; border: 1px solid #e6ded1;
+          border-radius: 12px; padding: 12px 16px; line-height: 2; }
+  .flow b { color: #c85a0c; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 8px; background: #f0e8db; color: #6f6558; margin-right: 6px; }
+</style>
+</head>
+<body>
+  <h1>每日复习闭环 · 首页「复习 N」入口</h1>
+  <p class="lede">错词本的间隔复习数据（due / step）早就在算，缺的是每天打开第一眼就能点到、一键开练的口子。现在把「到期数」从副标题里的一句文字，变成今日学习条右侧的一枚按钮：整条仍是进「学习记录」详情，右侧 pill 直接开练。</p>
+
+  <div class="cols">
+    <div>
+      <div class="cap"><b>A 改前</b>：到期数只是副标题里的文字，点整条只能看统计</div>
+      <div class="phone">
+        <div class="t1">字母拼拼</div>
+        <div class="t2">三年级 · 上册</div>
+        <div class="today">
+          <span class="name">今日学习</span>
+          <span class="sub">2 词（新学 1）· 5 词待复习</span>
+        </div>
+        <div class="label">找字母</div>
+        <div class="grid">
+          <div class="cell">字母掉落</div>
+          <div class="cell">字母点点</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="cap"><b>B 改后 · 关 / 护眼</b>：右侧橙底白字 pill「复习 5」，条内嵌、独立命中区</div>
+      <div class="phone">
+        <div class="t1">字母拼拼</div>
+        <div class="t2">三年级 · 上册</div>
+        <div class="today has-pill">
+          <span class="name">今日学习</span>
+          <span class="sub">2 词（新学 1）</span>
+          <span class="pill">复习 5</span>
+        </div>
+        <div class="label">找字母</div>
+        <div class="grid">
+          <div class="cell">字母掉落</div>
+          <div class="cell">字母点点</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="cap"><b>C 改后 · 黑白（墨水屏）</b>：关键操作反白 → 墨块 + 纸白字</div>
+      <div class="phone ink">
+        <div class="t1">字母拼拼</div>
+        <div class="t2">三年级 · 上册</div>
+        <div class="today has-pill">
+          <span class="name">今日学习</span>
+          <span class="sub">2 词（新学 1）</span>
+          <span class="pill">复习 5</span>
+        </div>
+        <div class="label">找字母</div>
+        <div class="grid">
+          <div class="cell">字母掉落</div>
+          <div class="cell">字母点点</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <div class="box">
+      <h3>为什么放在今日条里，而不是新加一张卡</h3>
+      <p>首页现在的菜单卡已经排到「全部单元 + 听音辨音」，再加一块会把整页挤长；而到期复习本来就是「今天的事」，和今日学习条是同一件事的两面，嵌在条里最省空间。</p>
+    </div>
+    <div class="box">
+      <h3>点击互不打架</h3>
+      <p>pill 的命中区排在整条之前：点在 pill 上 → 直接开练；点在条的其他任何位置 → 还是原来的「学习记录」详情页。没有到期错词时 pill 不渲染，副标题也不会出现 0。</p>
+    </div>
+    <div class="box">
+      <h3>一次练多少</h3>
+      <p>一局最多 20 个到期词（按到期日先到先练）。到期更多时先练 20 个并提示还剩多少，其余明天仍在期，避免一次练十几分钟。</p>
+    </div>
+  </div>
+
+  <div class="flow">
+    <span class="tag">路径</span>
+    <b>首页「复习 5」</b> → 进入拼写页，标题为「错词复习」，词序随机 → 每拼对一个按间隔复习推后 1 / 2 / 4 / 7 天，走完毕业移出错词本 → 练完自动<b>回到首页</b>（从错词本或结算页进的，则回到错词本）
+  </div>
+</body>
+</html>

@@ -162,6 +162,67 @@ function notifyFallback(word) {
   try { fallbackNotifier(word); } catch (e) {}
 }
 
+// ---- 离线音频（分包）登记 ----
+// 微信没有「这个分包还在不在本机」的查询接口，所以只在 loadSubpackage 成功那一刻记一笔，
+// 家长设置页据此显示「已缓存」。AUDIO_PACK_V 变动（重新打了音频）时旧登记整批作废，
+// 免得升级后拿着「已缓存」去读一份已经换掉的音频。
+const PACK_KEY = 'letterdrop_audio_pack';
+const AUDIO_PACK_V = 1;
+const PACK_GRADES = ['g3', 'g3b', 'g4', 'g4b', 'g5', 'g6'];
+// 每册分包的实际体积（MiB，2026-12 构建实测），只用于设置页的「约 X MB」
+const PACK_MB = { g3: 3.23, g3b: 3.34, g4: 3.21, g4b: 1.71, g5: 2.34, g6: 2.18 };
+let packReg = null;
+
+function readPackReg() {
+  try {
+    const raw = adapter.getStorageSync(PACK_KEY);
+    const o = raw && JSON.parse(raw);
+    if (o && o.v === AUDIO_PACK_V && o.g && typeof o.g === 'object') return o.g;
+  } catch (e) {}
+  return {};
+}
+function regGet() {
+  if (!packReg) packReg = readPackReg();
+  return packReg;
+}
+function writeReg() {
+  try { adapter.setStorageSync(PACK_KEY, JSON.stringify({ v: AUDIO_PACK_V, g: regGet() })); } catch (e) {}
+}
+function markPacked(grade) {
+  if (PACK_GRADES.indexOf(grade) < 0) return;
+  regGet()[grade] = Date.now();
+  writeReg();
+}
+function isPacked(grade) { return !!regGet()[grade]; }
+function packedList() {
+  const r = regGet();
+  return PACK_GRADES.filter((g) => !!r[g]);
+}
+function packedMb() {
+  const r = regGet();
+  let n = 0;
+  PACK_GRADES.forEach((g) => { if (r[g]) n += PACK_MB[g] || 0; });
+  return Math.round(n * 10) / 10;
+}
+function totalMb() {
+  let n = 0;
+  PACK_GRADES.forEach((g) => { n += PACK_MB[g] || 0; });
+  return Math.round(n * 10) / 10;
+}
+// 换包 / 清缓存后的自证：重新触发一次加载，失败就把这册的登记撤掉
+function forgetPacked(grade) {
+  const r = regGet();
+  if (r[grade]) { delete r[grade]; writeReg(); }
+  delete readyMap[grade];
+}
+
+// 仅供自检：把「已缓存」登记连同内存就绪状态一起清空（模拟新装 / 清了微信缓存）
+function _resetPackReg() {
+  packReg = {};
+  PACK_GRADES.forEach((g) => { delete readyMap[g]; });
+  writeReg();
+}
+
 // ---- 年级分包状态 ----
 let currentGrade = 'g3';
 const readyMap = {};     // grade -> 是否已加载完成
@@ -193,7 +254,7 @@ function loadGradeAudio(g, onProgress, onSuccess, onFail) {
   const finish = (ok, errMsg) => {
     const list = loadingMap[grade] || [];
     delete loadingMap[grade];
-    if (ok) readyMap[grade] = true;
+    if (ok) { readyMap[grade] = true; markPacked(grade); }
     list.forEach((c) => {
       try {
         if (ok) {
@@ -462,5 +523,6 @@ module.exports = {
   speakLetter, announceLetter, announceWord, speakWord, unlockAudio,
   speakSequence, speakChunks, stopSpeakSequence, stopAllAudio, applyAudioSettings,
   setFallbackNotifier,
-  setGrade, getGrade, isGradeReady, loadGradeAudio
+  setGrade, getGrade, isGradeReady, loadGradeAudio,
+  PACK_GRADES, PACK_MB, isPacked, packedList, packedMb, totalMb, markPacked, forgetPacked, _resetPackReg
 };

@@ -68,7 +68,8 @@ function blank() {
   return {
     wrong: {},
     stats: { practice: 0, correct: 0, activeDays: 0, durationSec: 0, dropGames: 0, dotGames: 0 },
-    days: {}, streak: { last: '', days: 0 }, known: {}
+    days: {}, streak: { last: '', days: 0 }, known: {},
+    stars: {}                 // 单元最佳星级：'g3|u1' → 1..3（0/缺失 = 还没评过）
   };
 }
 
@@ -137,6 +138,14 @@ function load() {
     const activeDays = (statObj.activeDays != null)
       ? (Number(statObj.activeDays) || 0)
       : Object.keys(days).length;   // 老数据没有该字段：先用已有按天记录天数兜底
+    // 星级：老版本没有这个字段，补空对象即可
+    const stars = {};
+    if (obj.stars && typeof obj.stars === 'object') {
+      Object.keys(obj.stars).forEach((k) => {
+        const v = Math.floor(Number(obj.stars[k]) || 0);
+        if (v >= 1 && v <= 3) stars[k] = v;
+      });
+    }
     return {
       wrong: wrong,
       stats: {
@@ -149,19 +158,57 @@ function load() {
       },
       days: days,
       streak: { last: String(st.last || ''), days: Number(st.days) || 0 },
-      known: known
+      known: known,
+      stars: stars
     };
   } catch (e) {
     return blank();
   }
 }
 
-function save() {
+// ---- 落盘 ----
+// 原来每次记录都 JSON.stringify(data) + setStorageSync：后者是同步阻塞 API，
+// 而 data 里存着全部答对过的词、按天记录与错词表（几十到上百 KB），
+// 拼词连点时等于每几秒卡一次 JS 线程。
+// 现在改成「脏标记 + 合并写」：记录只置脏并排一个 800ms 的定时器，
+// 同一窗口内的多次答题合成一次序列化 + 一次写盘。
+// 退出/切后台/结算这些「可能不再回来」的时刻由 game.js 调 flush() 立刻落盘，数据不会丢。
+const SAVE_DELAY = 800;
+let saveDirty = false;
+let saveTimer = null;
+let saveCount = 0;          // 实际写盘次数，给 __debug 用（对比优化前后）
+
+function writeNow() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  saveCount += 1;
   try {
     adapter.setStorageSync(STORE_KEY, JSON.stringify(data));
+    saveDirty = false;
   } catch (e) {
-    // 存储失败不影响游戏进行，仅放弃持久化
+    // 存储失败不影响游戏进行：保留脏标记，下一次记录会重新排一次写盘
   }
+}
+
+function save() {
+  saveDirty = true;
+  if (saveTimer) return;    // 已有待写窗口，合并进去
+  saveTimer = setTimeout(() => { saveTimer = null; if (saveDirty) writeNow(); }, SAVE_DELAY);
+}
+
+// 立即落盘（切后台 / 退出练习 / 进结算 / 重置记录）
+function flush() {
+  if (saveDirty) writeNow();
+}
+
+function saveStats() {
+  return { count: saveCount, dirty: saveDirty };
+}
+
+// 仅供自检/测试：丢弃未落盘的合并写（不写盘）。
+// 测试里换实例前调用，避免旧实例的定时器把旧快照写回 storage 污染后续用例。
+function _discard() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  saveDirty = false;
 }
 
 function keyOf(grade, en) {
@@ -463,9 +510,36 @@ function getRecent(n) {
   return out;
 }
 
+// ---- 单元星级（一轮拼完的评星，只记最好的一次）----
+function starsKey(grade, chapterId) {
+  return String(grade || '') + '|' + String(chapterId || '');
+}
+
+// 读某单元的最佳星级：0 = 还没评过
+function unitStars(grade, chapterId) {
+  if (!data.stars) return 0;
+  return Number(data.stars[starsKey(grade, chapterId)]) || 0;
+}
+
+// 记一次评星：只升不降。返回 { stars: 本次, best: 历史最好, isBest: 本次是否破记录 }
+function recordStars(grade, chapterId, stars) {
+  const s = Math.max(0, Math.min(3, Math.floor(Number(stars) || 0)));
+  if (!data.stars) data.stars = {};
+  const k = starsKey(grade, chapterId);
+  const prev = Number(data.stars[k]) || 0;
+  const best = Math.max(prev, s);
+  if (best > prev) {
+    data.stars[k] = best;
+    save();
+  }
+  return { stars: s, best: best, isBest: best > prev };
+}
+
 function clearAll() {
   data = blank();
-  save();
+  // 重置必须立刻落盘：若走 800ms 合并窗口，期间杀进程会「清了又回来」
+  saveDirty = true;
+  writeNow();
 }
 
 // 供自检/测试注入重置内存态（不写盘）
@@ -476,6 +550,7 @@ module.exports = {
   record, recordCorrect, recordWrong, recordFlash, recordMinPair, recordGame, addDuration,
   getWrongWords, getMpWrongWords, getDueWords, getReviewSummary, getStats, unitMastery,
   getToday, getStreak, getRecent, daySummary,
-  clearAll, _reset, _dump, dayKey, shiftDay,
+  unitStars, recordStars,
+  clearAll, flush, saveStats, _discard, _reset, _dump, dayKey, shiftDay,
   STORE_KEY, KEEP_DAYS, REVIEW_STEPS, MODES, MODE_ORDER, LETTER_GAMES
 };

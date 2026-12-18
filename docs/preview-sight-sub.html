@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:980px;padding:24px 26px 26px;background:#fff3e0;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:19px;font-weight:400;color:#5a2d00}
+  .sub0{font-size:12.5px;color:#a06a33;margin-top:6px}
+  .cols{display:flex;gap:24px;margin-top:20px}
+  .col{width:375px}
+  .cap{font-size:12.5px;color:#8a5a2b;margin-bottom:8px}
+  .cap b{font-weight:400;color:#c85a0c}
+  .card{position:relative;width:295px;height:84px;margin:0 auto 10px;border-radius:18px;
+    background:#ff7a18;border:2px solid rgba(255,255,255,.6);overflow:hidden}
+  .card .t{position:absolute;left:32px;top:15px;font-size:22px;color:#fff}
+  .card .s{position:absolute;left:32px;top:56px;font-size:15px;color:rgba(255,255,255,.92)}
+  .old{border-color:rgba(255,255,255,.35)}
+  .ruler{position:relative;height:26px;margin:0 auto;width:295px}
+  .ruler i{position:absolute;left:32px;top:2px;width:231px;height:1px;background:repeating-linear-gradient(90deg,#c85a0c 0 4px,transparent 4px 8px);opacity:.5}
+  .ruler span{position:absolute;right:0;top:8px;font-size:11px;color:#c85a0c}
+  .page{width:375px;height:210px;border-radius:16px;background:linear-gradient(180deg,#fff3e0,#ffe0b2);
+    border:1px solid #f0d3ab;position:relative;overflow:hidden;margin-top:6px}
+  .page .bk{position:absolute;left:14px;top:14px;width:52px;height:40px;border-radius:14px;background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.45);display:flex;align-items:center;justify-content:center;font-size:15px;color:#c85a0c}
+  .page .ttl{position:absolute;left:0;top:34px;width:100%;text-align:center;font-size:32px;color:#5a2d00}
+  .page .sb{position:absolute;left:0;top:86px;width:100%;text-align:center;font-size:15px;color:#a06a33}
+  .page .lbl{position:absolute;left:30px;top:86px;font-size:13px;color:#8a5a2b}
+  .meta{margin-top:18px;background:#fff;border:1px solid #f0e0cb;border-radius:12px;padding:13px 16px;
+    font-size:12.5px;line-height:1.8;color:#5a4a38}
+  .meta b{font-weight:400;color:#2b2118}
+  .meta code{font-family:Consolas,monospace;font-size:12px;background:#fbf3e6;padding:1px 5px;border-radius:4px;color:#b04f0a}
+</style>
+</head>
+<body>
+  <h1>「拼写 · 整体认读」：只改副标题，名称不动</h1>
+  <div class="sub0">改前那句（长词、难词按读音块一块一块拼）说的是“适用范围 + 内部术语”，改后只说和「单词拼写」差在哪。</div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="cap">① 改前 · <b>长词、难词按读音块一块一块拼</b></div>
+      <div class="card old">
+        <div class="t">拼写 · 整体认读</div>
+        <div class="s">长词、难词按读音块一块一块拼</div>
+      </div>
+      <div class="ruler"><i></i><span>卡片可用宽 231px</span></div>
+      <div class="page">
+        <div class="bk">返回</div>
+        <div class="ttl">单词拼写</div>
+        <div class="sb">先听音拼，卡住再点「看中文」</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">② 改后 · <b>不是一个个字母，而是一段一段拼</b></div>
+      <div class="card">
+        <div class="t">拼写 · 整体认读</div>
+        <div class="s">不是一个个字母，而是一段一段拼</div>
+      </div>
+      <div class="ruler"><i></i><span>17 字 ≈ 221px，仍在 231px 内</span></div>
+      <div class="page">
+        <div class="bk">返回</div>
+        <div class="ttl">拼写 · 整体认读</div>
+        <div class="sb">不是一个个字母，而是一段一段拼</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="meta">
+    两处一起统一：模式页那张卡的副标题（<code>modes[].sub</code>），进去后配置页顶部的副标题（<code>sightFlow</code> 分支）——原来是“按读音块一块一块拼，长词也拆得开”，同一功能两句话容易各说各的。<br>
+    字数：17 字（含标点），15px 下约 221~255px；模式卡可用宽 231px、页面居中行可用宽约 300px，都不折行。
+  </div>
+</body>
+</html>

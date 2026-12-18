@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1420px;padding:26px 28px 28px;background:#f6f4f0;font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#2b2118}
+  h1{font-size:21px;font-weight:400;letter-spacing:.3px}
+  .sub{font-size:12.5px;color:#8b7b68;margin-top:6px;line-height:1.7}
+  .cols{display:flex;gap:26px;margin-top:20px;align-items:flex-start}
+  .col{width:375px}
+  .cap{font-size:12.5px;color:#6f6252;margin-bottom:9px;text-align:center}
+  .cap b{color:#c85a0c;font-weight:400}
+  .phone{position:relative;width:375px;height:812px;border-radius:22px;overflow:hidden;
+    box-shadow:0 8px 26px rgba(90,45,0,.16);background:linear-gradient(180deg,#fff3e0,#ffe0b2)}
+  .ink .phone{background:#cdcac2}
+  .statusbar{position:absolute;left:0;top:0;width:100%;height:44px;font-size:11px;color:#a08a6f;
+    display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+  .ink .statusbar{color:#8d8b84}
+  .title{position:absolute;left:0;top:72px;width:100%;text-align:center;font-size:32px;color:#5a2d00}
+  .ink .title{color:#242424}
+  .subtitle{position:absolute;left:0;top:114px;width:100%;text-align:center;font-size:15px;color:#b99274}
+  .ink .subtitle{color:#929292}
+  .stars{position:absolute;left:0;top:230px;width:100%;height:68px}
+  .stars svg{display:block;margin:0 auto}
+  .pct{position:absolute;left:0;top:322px;width:100%;text-align:center;font-size:30px;color:#5a2d00}
+  .ink .pct{color:#242424}
+  .bestline{position:absolute;left:0;top:366px;width:100%;text-align:center;font-size:15px;color:#2e7d32}
+  .ink .bestline{color:#4a4842}
+  .btnAgain{position:absolute;left:40px;top:415.75px;width:295px;height:58px;border-radius:16px;background:#ff7a18;
+    color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center}
+  .ink .btnAgain{background:#2b2a26;color:#ecebe6}
+  .btnBack{position:absolute;left:40px;top:485.75px;width:295px;height:52px;border-radius:16px;background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.45);color:#c85a0c;font-size:22px;display:flex;align-items:center;justify-content:center}
+  .ink .btnBack{background:#dddbd6;border-color:#8d8b84;color:#3b3934}
+  /* 单元卡局部（放大 2 倍） */
+  .zoom{background:#fff3e0;border-radius:16px;padding:18px 18px 22px;display:flex;flex-direction:column;gap:14px}
+  .uc{position:relative;width:333px;height:130px;border-radius:28px;background:#ff7a18;
+    border:4px solid rgba(255,255,255,.6);overflow:hidden}
+  .uc .tag{position:absolute;left:26px;top:18px;font-size:22px;color:rgba(255,255,255,.78)}
+  .uc .num{position:absolute;right:26px;top:18px;font-size:20px;color:rgba(255,255,255,.86)}
+  .uc .big{position:absolute;left:26px;top:48px;font-size:34px;color:#fff}
+  .uc .bar{position:absolute;left:24px;bottom:16px;height:6px;border-radius:3px;background:rgba(255,255,255,.30)}
+  .uc .bar i{position:absolute;left:0;top:0;height:6px;border-radius:3px;background:#fff;display:block}
+  .uc .s{position:absolute;right:24px;top:60px;display:flex;gap:4px}
+  .uc .s svg{display:block}
+  .zoomNote{font-size:12px;color:#8b7b68;margin-top:2px}
+  .notes{margin-top:22px;display:flex;gap:16px}
+  .note{flex:1;background:#fff;border-radius:12px;padding:13px 15px;font-size:12.5px;line-height:1.75;color:#5a4a38;border:1px solid #ebe4d9}
+  .note b{display:block;font-size:13px;color:#2b2118;font-weight:400;margin-bottom:4px}
+  .note i{font-style:normal;color:#c85a0c}
+  .flow{margin-top:16px;background:#fff;border:1px solid #ebe4d9;border-radius:12px;padding:13px 16px;font-size:12.5px;color:#6f6252;line-height:1.9}
+  .flow code{font-family:Consolas,monospace;font-size:12px;background:#f6f1e8;padding:1px 5px;border-radius:4px;color:#b04f0a}
+</style>
+</head>
+<body>
+  <h1>闯关星级：一轮拼完给评价，只记最好的一次（375×812 真实几何）</h1>
+  <div class="sub">星级 = 一次答对率 + 干扰档位加成（无 0 / 一倍 +0.06 / 两倍 +0.12），全对必三星。单元卡右下角显示该单元最佳星级。</div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="cap">① 结算页 · <b>全对三星（一倍干扰）</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="title">这一轮拼完了</div>
+        <div class="subtitle">一次答对 39 / 39</div>
+        <div class="stars">
+          <svg width="248" height="68" viewBox="0 0 248 68">
+            <g fill="#ff7a18">
+              <path d="M40 4 L44.94 24.3 L63.6 24.3 L48.5 37.1 L54 57 L40 44.6 L26 57 L31.5 37.1 L16.4 24.3 L35.06 24.3 Z"/>
+              <path d="M124 4 L128.94 24.3 L147.6 24.3 L132.5 37.1 L138 57 L124 44.6 L110 57 L115.5 37.1 L100.4 24.3 L119.06 24.3 Z"/>
+              <path d="M208 4 L212.94 24.3 L231.6 24.3 L216.5 37.1 L222 57 L208 44.6 L194 57 L199.5 37.1 L184.4 24.3 L203.06 24.3 Z"/>
+            </g>
+          </svg>
+        </div>
+        <div class="pct">100%</div>
+        <div class="bestline">新记录 · 最佳 3 星</div>
+        <div class="btnAgain">再来一轮</div>
+        <div class="btnBack">回单元</div>
+      </div>
+    </div>
+
+    <div class="col ink">
+      <div class="cap">② 结算页 黑白模式 · <b>两星（80% 无干扰）</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="title">这一轮拼完了</div>
+        <div class="subtitle">一次答对 16 / 20</div>
+        <div class="stars">
+          <svg width="248" height="68" viewBox="0 0 248 68">
+            <g fill="#242424">
+              <path d="M40 4 L44.94 24.3 L63.6 24.3 L48.5 37.1 L54 57 L40 44.6 L26 57 L31.5 37.1 L16.4 24.3 L35.06 24.3 Z"/>
+              <path d="M124 4 L128.94 24.3 L147.6 24.3 L132.5 37.1 L138 57 L124 44.6 L110 57 L115.5 37.1 L100.4 24.3 L119.06 24.3 Z"/>
+            </g>
+            <g fill="none" stroke="#a8a49c" stroke-width="1.6">
+              <path d="M208 4 L212.94 24.3 L231.6 24.3 L216.5 37.1 L222 57 L208 44.6 L194 57 L199.5 37.1 L184.4 24.3 L203.06 24.3 Z"/>
+            </g>
+          </svg>
+        </div>
+        <div class="pct">80%</div>
+        <div class="bestline">多对几个就能上三星</div>
+        <div class="btnAgain">再来一轮</div>
+        <div class="btnBack">回单元</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">③ 单元卡右下角 · <b>最佳星级（放大 2×）</b></div>
+      <div class="zoom">
+        <div class="uc">
+          <div class="tag">Unit 1</div><div class="num">12/16</div>
+          <div class="big">Greetings</div>
+          <div class="bar" style="width:281px"><i style="width:210px"></i></div>
+          <div class="s">
+            <svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0.5 L7.98 4.6 L12.3 4.6 L8.75 7.25 L10.1 11.3 L6.5 8.7 L2.9 11.3 L4.25 7.25 L0.7 4.6 L5.02 4.6 Z" fill="#fff"/></svg>
+            <svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0.5 L7.98 4.6 L12.3 4.6 L8.75 7.25 L10.1 11.3 L6.5 8.7 L2.9 11.3 L4.25 7.25 L0.7 4.6 L5.02 4.6 Z" fill="#fff"/></svg>
+            <svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0.5 L7.98 4.6 L12.3 4.6 L8.75 7.25 L10.1 11.3 L6.5 8.7 L2.9 11.3 L4.25 7.25 L0.7 4.6 L5.02 4.6 Z" fill="#fff"/></svg>
+          </div>
+        </div>
+        <div class="uc">
+          <div class="tag">Unit 2</div><div class="num">9/16</div>
+          <div class="big">Colours</div>
+          <div class="bar" style="width:281px"><i style="width:158px"></i></div>
+          <div class="s">
+            <svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0.5 L7.98 4.6 L12.3 4.6 L8.75 7.25 L10.1 11.3 L6.5 8.7 L2.9 11.3 L4.25 7.25 L0.7 4.6 L5.02 4.6 Z" fill="#fff"/></svg>
+            <svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0.5 L7.98 4.6 L12.3 4.6 L8.75 7.25 L10.1 11.3 L6.5 8.7 L2.9 11.3 L4.25 7.25 L0.7 4.6 L5.02 4.6 Z" fill="#fff"/></svg>
+            <svg width="13" height="13" viewBox="0 0 13 13"><path d="M6.5 0.5 L7.98 4.6 L12.3 4.6 L8.75 7.25 L10.1 11.3 L6.5 8.7 L2.9 11.3 L4.25 7.25 L0.7 4.6 L5.02 4.6 Z" fill="none" stroke="rgba(255,255,255,.45)"/></svg>
+          </div>
+        </div>
+        <div class="uc">
+          <div class="tag">Unit 3</div><div class="num">5/16</div>
+          <div class="big">Family</div>
+          <div class="bar" style="width:281px"><i style="width:88px"></i></div>
+        </div>
+        <div class="zoomNote">没评过级的单元（下图 Unit 3）不画星，也不留空位，文字宽度照旧。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><b>全对必三星，与档位无关</b>全对时 1.0 + 加成会被封顶到 1.0，所以选「无干扰」全对也是三星，不会让孩子觉得“我全对了怎么才两星”。</div>
+    <div class="note"><b>敢开干扰更划算</b>两倍干扰 83% 就够三星（0.83 + 0.12 = 0.95）；无干扰要 95%。这条是让星级推动难度上探，而不是把人留在最简档。</div>
+    <div class="note"><b>只记最好的一次</b>星级只升不降，写进 <i>progress.stars</i>（键 <i>g3|u1</i>）。评完立刻 flush，结算页是“看完就退”的地方。</div>
+  </div>
+
+  <div class="flow">
+    落点：<code>nextSpellWord()</code> 走到末尾 → <code>enterSettle()</code>（原来直接跳转的去向记在 <code>settleNext</code>）→ 结算页两键：再来一轮 / 返回（回单元 / 回模式页 / 回首页 / 回错词本）<br>
+    复习局不评单元星级：词是跨单元的，归属不到任何一格；但本局星级照给，返回仍回来源页。
+  </div>
+</body>
+</html>

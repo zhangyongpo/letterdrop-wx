@@ -21,10 +21,15 @@ global.wx = {
 
 const AD = require.resolve('../platform/adapter');
 const P = require.resolve('../utils/progress');
+// 落盘改成 800ms 合并写之后，换实例前必须先丢掉上一个实例挂着的定时器，
+// 否则它会在之后把旧快照写回 rawStore，污染后面的用例（真实运行只有单实例，不存在此问题）。
+let lastProgress = null;
 function reloadProgress() {
+  if (lastProgress && typeof lastProgress._discard === 'function') lastProgress._discard();
   delete require.cache[P];
   delete require.cache[AD];
-  return require('../utils/progress');
+  lastProgress = require('../utils/progress');
+  return lastProgress;
 }
 function dayBack(n) {
   const t = new Date();
@@ -127,10 +132,32 @@ test('A5 老数据兼容：缺 dur / lg / 新统计字段时补 0，升级后可
   assert.strictEqual(td.duration, 30);
   assert.strictEqual(td.letters.drop.n, 1);
   assert.strictEqual(p.getStats().durationSec, 30);
-  // 重载后仍在
+  // 重载后仍在：落盘改成 800ms 合并写，重载前必须先 flush（真实运行由切后台/结算触发）
+  p.flush();
   const p2 = reloadProgress();
   assert.strictEqual(p2.getToday().duration, 30);
   assert.strictEqual(p2.getToday().letters.drop.b, 7);
+});
+
+test('A7 落盘节流：连点答题只写一次盘，flush 后立刻落盘', () => {
+  const p = reloadProgress();
+  const before = p.saveStats().count;
+  const games0 = p.getStats().dropGames;
+  const dur0 = p.getToday().duration;
+  p.recordGame('drop', 3);
+  p.recordGame('drop', 4);
+  p.recordGame('drop', 5);
+  p.addDuration(12);
+  assert.strictEqual(p.saveStats().count, before, '合并窗口内不应写盘');
+  assert.strictEqual(p.saveStats().dirty, true, '应挂起脏标记');
+  // 内存里已经是新值（界面读的是内存，不受写盘延迟影响）
+  assert.strictEqual(p.getStats().dropGames, games0 + 3);
+  p.flush();
+  assert.strictEqual(p.saveStats().count, before + 1, 'flush 只写一次');
+  assert.strictEqual(p.saveStats().dirty, false);
+  const p2 = reloadProgress();
+  assert.strictEqual(p2.getStats().dropGames, games0 + 3);
+  assert.strictEqual(p2.getToday().duration, dur0 + 12);
 });
 
 test('A6 clearAll 一并重置时长与字母玩法', () => {

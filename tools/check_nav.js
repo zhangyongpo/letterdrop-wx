@@ -230,6 +230,48 @@ test('源码里不再有「找字母」中转页', () => {
   assert.ok(!/state === 'home/.test(src), '不应再有 home 状态分支');
 });
 
+// 每日复习闭环：到期错词在首页今日条右侧出现「复习 N」入口，点一下直接开练，练完回首页
+test('到期错词：今日条出现「复习 N」pill，点击直达复习，练完回首页', () => {
+  const progress = require(path.join(__dirname, '..', 'utils', 'progress.js'));
+  progress.clearAll();                                   // 从干净状态起，避免受别的用例影响
+  progress.recordWrong('g3', 'apple', '苹果');
+  progress.recordWrong('g3', 'bird', '鸟');
+  dbg.goNav();
+  const cards = dbg.navCards();
+  const pill = cards.find((c) => c.key === 'review');
+  const today = cards.find((c) => c.key === 'today');
+  assert.ok(pill, '有到期错词时首页应有「复习 N」pill');
+  assert.ok(today, '今日学习条应始终存在');
+  // pill 落在今日条内（整条仍是进详情的入口，pill 是条内嵌的关键按钮）
+  assert.ok(pill.rect.x >= today.rect.x && pill.rect.x + pill.rect.w <= today.rect.x + today.rect.w,
+    'pill 应横向落在今日条内');
+  assert.ok(pill.rect.y >= today.rect.y && pill.rect.y + pill.rect.h <= today.rect.y + today.rect.h,
+    'pill 应纵向落在今日条内');
+  assert.ok(pill.rect.h >= 22 && pill.rect.h <= today.rect.h, 'pill 高度应小于今日条，实际 ' + pill.rect.h);
+  // 点 pill 直接进复习，而不是进今日详情
+  tapRect(pill.rect);
+  assert.strictEqual(dbg.state(), 'spell', '点 pill 应直接进复习（spell），实际 ' + dbg.state());
+  assert.strictEqual(dbg.sightState().listLen, 2, '复习词数应等于到期错词数');
+  // 两个词都练完 → 先进结算页（星级），点「返回」才回首页（reviewFrom='nav'）
+  dbg.nextWord();
+  dbg.nextWord();
+  assert.strictEqual(dbg.state(), 'settle', '复习练完应先进结算页，实际 ' + dbg.state());
+  const sg = dbg.settleGeom();
+  assert.strictEqual(sg.next, 'nav', '首页进的复习，结算页返回应回首页');
+  tapRect(sg.back);
+  assert.strictEqual(dbg.state(), 'nav', '结算页返回应回首页，实际 ' + dbg.state());
+  progress.clearAll();                                   // 收尾，别把错词留给后面的用例
+});
+
+// 没有到期错词时不该出现复习入口（避免 0 个词的死按钮）
+test('没有到期错词：首页不出现「复习」pill', () => {
+  const progress = require(path.join(__dirname, '..', 'utils', 'progress.js'));
+  progress.clearAll();
+  dbg.goNav();
+  const pill = dbg.navCards().find((c) => c.key === 'review');
+  assert.ok(!pill, '没有到期错词时不应显示复习 pill');
+});
+
 console.log('');
 console.log(failed ? 'FAIL ' + failed : 'NAV_OK');
 process.exit(failed ? 1 : 0);

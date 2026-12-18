@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1460px;padding:26px 28px 30px;background:#f6f4f0;font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#2b2118}
+  h1{font-size:21px;font-weight:500;letter-spacing:.3px}
+  .sub{font-size:12.5px;color:#8b7b68;margin-top:6px;line-height:1.7}
+  .cols{display:flex;gap:26px;margin-top:20px;align-items:flex-start}
+  .col{width:375px}
+  .cap{font-size:12.5px;color:#6f6252;margin-bottom:9px;text-align:center}
+  .cap b{color:#c85a0c;font-weight:500}
+  .phone{position:relative;width:375px;height:812px;border-radius:22px;overflow:hidden;
+    box-shadow:0 8px 26px rgba(90,45,0,.16);background:linear-gradient(180deg,#fff3e0,#ffe0b2)}
+  .ink .phone{background:#cdcac2}
+  .statusbar{position:absolute;left:0;top:0;width:100%;height:44px;font-size:11px;color:#a08a6f;
+    display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+  .ink .statusbar{color:#8d8b84}
+  .back{position:absolute;left:14px;top:58px;width:52px;height:40px;border-radius:14px;
+    background:rgba(255,255,255,.95);border:1.5px solid rgba(255,122,24,.45);
+    display:flex;align-items:center;justify-content:center;font-size:15px;color:#c85a0c}
+  .ink .back{background:#dddbd6;border-color:#4a4842;color:#2b2a26}
+  .title{position:absolute;left:0;top:72px;width:100%;text-align:center;font-size:32px;color:#5a2d00;line-height:36px}
+  .ink .title{color:#242424}
+  .subtitle{position:absolute;left:0;top:116px;width:100%;text-align:center;font-size:13px;color:#b99274}
+  .ink .subtitle{color:#929292}
+  .card{position:absolute;left:16px;width:343px;border-radius:14px;background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.18)}
+  .ink .card{background:#dddbd6;border-color:#c6c3bb}
+  .cname{position:absolute;left:16px;font-size:22px;color:#5a2d00}
+  .ink .cname{position:absolute;left:16px;font-size:22px;color:#242424}
+  .chint{position:absolute;left:16px;font-size:13px;color:#b99274}
+  .ink .chint{color:#8d8b84}
+  .opt{position:absolute;height:40px;border-radius:12px;background:rgba(255,243,230,.96);
+    border:1.5px solid rgba(255,122,24,.45);font-size:15px;color:#8a5a2b;
+    display:flex;align-items:center;justify-content:center}
+  .opt.on{background:#ff7a18;border-color:#ff7a18;color:#fff}
+  .ink .opt{background:#e6e4de;border-color:#7b7972;color:#3b3934}
+  .ink .opt.on{background:#f2f0ea;border-color:#242424;color:#1c1b18}
+  .rowlink{position:absolute;left:16px;width:343px;border-radius:18px;background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.45);display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;font-size:17px;color:#5a2d00}
+  .ink .rowlink{background:#dddbd6;border-color:#4a4842;color:#242424}
+  .rowlink .r{font-size:13px;color:#c85a0c}
+  .ink .rowlink .r{color:#4a4842}
+  .reset{position:absolute;left:16px;width:343px;height:46px;border-radius:18px;background:rgba(255,255,255,.95);
+    border:2px solid rgba(120,80,40,.35);display:flex;align-items:center;justify-content:center;
+    font-size:22px;color:#8a5a2b}
+  .ink .reset{background:#dddbd6;border-color:#8d8b84;color:#4f4d47}
+  /* 离线音频页 */
+  .sum{position:absolute;left:16px;width:343px;height:56px;border-radius:14px;background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.18);display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+  .ink .sum{background:#dddbd6;border-color:#c6c3bb}
+  .sum .l{font-size:17px;color:#5a2d00}
+  .ink .sum .l{color:#242424}
+  .sum .r{font-size:13px;color:#a06a33}
+  .ink .sum .r{color:#7a7871}
+  .prow{position:absolute;left:16px;width:343px;height:54px;border-radius:14px;background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.18)}
+  .ink .prow{background:#dddbd6;border-color:#c6c3bb}
+  .prow .n{position:absolute;left:16px;top:16px;font-size:17px;color:#5a2d00}
+  .ink .prow .n{color:#242424}
+  .prow .mb{position:absolute;top:19px;font-size:11.5px;color:#b99274}
+  .ink .prow .mb{color:#929292}
+  .pbtn{position:absolute;left:259px;top:11px;width:88px;height:32px;border-radius:12px;
+    display:flex;align-items:center;justify-content:center;font-size:13px}
+  .pbtn.dl{background:#ff7a18;color:#fff}
+  .pbtn.done{background:rgba(255,243,230,.96);border:1.5px solid rgba(255,122,24,.45);color:#c85a0c}
+  .pbtn.ing{background:rgba(255,243,230,.96);border:1.2px solid rgba(255,122,24,.45);color:#c85a0c}
+  .ink .pbtn.dl{background:#2b2a26;color:#ecebe6}
+  .ink .pbtn.done,.ink .pbtn.ing{background:#e6e4de;border:1.5px solid #7b7972;color:#3b3934}
+  .allbtn{position:absolute;left:16px;width:343px;height:48px;border-radius:18px;background:#ff7a18;
+    color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px}
+  .ink .allbtn{background:#2b2a26;color:#ecebe6}
+  .notes{margin-top:22px;display:flex;gap:16px}
+  .note{flex:1;background:#fff;border-radius:12px;padding:13px 15px;font-size:12.5px;line-height:1.75;color:#5a4a38;
+    border:1px solid #ebe4d9}
+  .note b{display:block;font-size:13px;color:#2b2118;font-weight:500;margin-bottom:4px}
+  .note i{font-style:normal;color:#c85a0c}
+  .flow{margin-top:16px;background:#fff;border:1px solid #ebe4d9;border-radius:12px;padding:13px 16px;
+    font-size:12.5px;color:#6f6252;line-height:1.9}
+  .flow code{font-family:Consolas,monospace;font-size:12px;background:#f6f1e8;padding:1px 5px;border-radius:4px;color:#b04f0a}
+</style>
+</head>
+<body>
+  <h1>家长设置 → 离线音频：整册预下载（375×812 真实几何）</h1>
+  <div class="sub">音频按册在分包里（g3 / g3b / g4 / g4b / g5 / g6，合计 16.0 MB）。设置页只多一行入口，具体下载收进独立页，孩子平时看不到。</div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="cap">① 家长设置 · <b>新增「离线音频」行</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="back">返回</div>
+        <div class="title">家长设置</div>
+        <div class="subtitle">点选项直接生效</div>
+
+        <div class="card" style="top:142px;height:112px">
+          <div class="cname" style="top:14px">音量</div>
+          <div class="chint" style="top:40px">读字母与单词的声音大小</div>
+          <div class="opt on" style="left:14px;top:60px;width:99.7px">适中</div>
+          <div class="opt" style="left:121.7px;top:60px;width:99.7px">轻</div>
+          <div class="opt" style="left:229.3px;top:60px;width:99.7px">响</div>
+        </div>
+        <div class="card" style="top:268px;height:112px">
+          <div class="cname" style="top:14px">语速</div>
+          <div class="chint" style="top:40px">发音快慢</div>
+          <div class="opt on" style="left:14px;top:60px;width:99.7px">正常</div>
+          <div class="opt" style="left:121.7px;top:60px;width:99.7px">慢</div>
+          <div class="opt" style="left:229.3px;top:60px;width:99.7px">更慢</div>
+        </div>
+        <div class="card" style="top:394px;height:112px">
+          <div class="cname" style="top:14px">拼读节奏</div>
+          <div class="chint" style="top:40px">逐字母拼读时字母间的停顿</div>
+          <div class="opt on" style="left:14px;top:60px;width:99.7px">适中</div>
+          <div class="opt" style="left:121.7px;top:60px;width:99.7px">快</div>
+          <div class="opt" style="left:229.3px;top:60px;width:99.7px">慢</div>
+        </div>
+        <div class="card" style="top:520px;height:112px">
+          <div class="cname" style="top:14px">护眼模式</div>
+          <div class="chint" style="top:40px">护眼柔绿，黑白如纸</div>
+          <div class="opt on" style="left:14px;top:60px;width:99.7px">关</div>
+          <div class="opt" style="left:121.7px;top:60px;width:99.7px">护眼</div>
+          <div class="opt" style="left:229.3px;top:60px;width:99.7px">黑白</div>
+        </div>
+
+        <div class="rowlink" style="top:644px;height:46px">
+          <span>离线音频</span><span class="r">已缓存 3 / 6 册</span>
+        </div>
+        <div class="reset" style="top:700px">恢复默认</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap">② 离线音频页 · 部分已缓存</div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="back">返回</div>
+        <div class="title">离线音频</div>
+        <div class="subtitle">提前下载，没网也能读</div>
+
+        <div class="sum" style="top:142px">
+          <span class="l">已缓存 3 / 6 册</span>
+          <span class="r">约 9.8 MB / 共 16.0 MB</span>
+        </div>
+
+        <div class="prow" style="top:210px"><span class="n">三年级上册</span><span class="mb" style="left:92px">约 3.2 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:272px"><span class="n">三年级下册</span><span class="mb" style="left:92px">约 3.3 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:334px"><span class="n">四年级上册</span><span class="mb" style="left:92px">约 3.2 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:396px"><span class="n">四年级下册</span><span class="mb" style="left:92px">约 1.7 MB</span><span class="pbtn dl">下载</span></div>
+        <div class="prow" style="top:458px"><span class="n">五年级上册</span><span class="mb" style="left:92px">约 2.3 MB</span><span class="pbtn dl">下载</span></div>
+        <div class="prow" style="top:520px"><span class="n">六年级上册</span><span class="mb" style="left:92px">约 2.2 MB</span><span class="pbtn dl">下载</span></div>
+
+        <div class="allbtn" style="top:586px">全部下载（剩 3 册 · 约 6.2 MB）</div>
+      </div>
+    </div>
+
+    <div class="col ink">
+      <div class="cap">③ 黑白模式 · 下载进行中</div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●●</span></div>
+        <div class="back">返回</div>
+        <div class="title">离线音频</div>
+        <div class="subtitle">提前下载，没网也能读</div>
+
+        <div class="sum" style="top:142px">
+          <span class="l">已缓存 4 / 6 册</span>
+          <span class="r">约 9.8 MB / 共 16.0 MB</span>
+        </div>
+
+        <div class="prow" style="top:210px"><span class="n">三年级上册</span><span class="mb" style="left:92px">约 3.2 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:272px"><span class="n">三年级下册</span><span class="mb" style="left:92px">约 3.3 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:334px"><span class="n">四年级上册</span><span class="mb" style="left:92px">约 3.2 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:396px"><span class="n">四年级下册</span><span class="mb" style="left:92px">约 1.7 MB</span><span class="pbtn done">已缓存</span></div>
+        <div class="prow" style="top:458px"><span class="n">五年级上册</span><span class="mb" style="left:92px">约 2.3 MB</span><span class="pbtn ing">43%</span></div>
+        <div class="prow" style="top:520px"><span class="n">六年级上册</span><span class="mb" style="left:92px">约 2.2 MB</span><span class="pbtn dl">下载</span></div>
+
+        <div class="allbtn" style="top:586px">全部下载（剩 2 册 · 约 4.5 MB）</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><b>入口为什么在家长设置</b>孩子正常玩不会进设置页。<i>已缓存 3 / 6 册</i> 直接写在行尾，家长一眼看到还差几册，不用点进去数。</div>
+    <div class="note"><b>一次只下一册（串行队列）</b>下完自动接下一册；某一册失败只把那一行的「下载中」退回「下载」，队列停下，不会连环报错。</div>
+    <div class="note"><b>已缓存不是死按钮</b>点一下会再触发一次加载做校验：本次运行已就绪就直接成功、不打网络；换包或清了微信缓存时能自己纠回来。</div>
+  </div>
+
+  <div class="flow">
+    状态机：<code>未缓存 → 下载中(百分比) → 已缓存</code>　·　失败：<code>下载中 → 未缓存</code>（toast 提示，可重试）　·　全部下载只排未缓存的册，六册齐了就不再触发网络<br>
+    登记落盘：<code>letterdrop_audio_pack</code> + <code>AUDIO_PACK_V</code>，练习时自动下的和这里手动下的共用同一份记录，不会重复下　·　版本号变了整套视为未下载
+  </div>
+</body>
+</html>
