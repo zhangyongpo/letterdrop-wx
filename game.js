@@ -136,6 +136,99 @@ const phoneme = require('./utils/phoneme');
 const sight = require('./utils/sight');
 const { WHOLE: WHOLE_WORDS } = require('./data/whole_words');
 const WHOLE_SET = new Set(WHOLE_WORDS);
+const SENTENCES = require('./data/sentences');   // 每词一句真实用法句（只作题面，不朗读）
+
+// 取某词在某册的例句。没有就返回 ''，界面按「没有这一行」处理，不留空位。
+function sentenceOf(bookId, en) {
+  const t = SENTENCES[bookId];
+  if (!t) return '';
+  const s = t[en];
+  return typeof s === 'string' ? s : '';
+}
+
+// 反向索引：单词 → 用到它的句子（含它自己那句）。词典的「例句 N」和弹层都靠它。
+// 一个词不只在自己那句里出现（bird 也出现在 draw 的句子里），这才是「看用法」的价值。
+// 首次用到时建一次，944 句 × 平均 8 词 ≈ 7500 条，之后常驻。
+//
+// 顺序必须显式排：低年级在前 → 教材章节在前 → 册内词表顺序。
+// 不能靠「对象键顺序恰好等于教材顺序」——sentences.js 哪天按字母序重排，展层顺序就会
+// 静默变成字母序，没有任何断言会响。所以每条都带 bookIdx / chapIdx，建完统一排一次。
+let _sentIndex = null;
+function sentIndex() {
+  if (_sentIndex) return _sentIndex;
+  const idx = new Map();
+  const bookIds = Object.keys(BOOKS);
+
+  Object.keys(SENTENCES).forEach((bookId) => {
+    const table = SENTENCES[bookId];
+    const book = BOOKS[bookId];
+    const bi = bookIds.indexOf(bookId);
+    const bookIdx = bi < 0 ? 99 : bi;      // 认不出的册次排最后，不参与教材序
+
+    // 词 → 所属章节：出处文案、章节序号、册内词序一次算好，弹层里不用再反查
+    const chapOf = new Map();
+    ((book && book.chapters) || []).forEach((ch, ci) => {
+      const from = shortGrade(book.title) + ' · ' + chapterLabelEn(ch);
+      (ch.words || []).forEach((w, wi) => {
+        const k = String(w.en).toLowerCase();
+        if (!chapOf.has(k)) chapOf.set(k, { chapIdx: ci, wordIdx: wi, from: from });
+      });
+    });
+
+    Object.keys(table).forEach((head) => {
+      const sent = table[head];
+      if (typeof sent !== 'string') return;
+      const meta = chapOf.get(String(head).toLowerCase()) ||
+        { chapIdx: 99, wordIdx: 99, from: book ? shortGrade(book.title) : bookId };
+      const toks = sent.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/);
+      const seen = new Set();
+      toks.forEach((tk) => {
+        if (!tk || seen.has(tk)) return;      // 同一句里重复出现只记一次
+        seen.add(tk);
+        let arr = idx.get(tk);
+        if (!arr) { arr = []; idx.set(tk, arr); }
+        arr.push({
+          bookId: bookId, head: head, sent: sent,
+          bookIdx: bookIdx, chapIdx: meta.chapIdx, wordIdx: meta.wordIdx, from: meta.from
+        });
+      });
+    });
+  });
+
+  // sort 在 V8 是稳定的；三级键排完，同章内就是教材词表顺序，与 sentences.js 的书写顺序无关
+  idx.forEach((arr) => {
+    arr.sort((a, b) => (a.bookIdx - b.bookIdx) ||
+      (a.chapIdx - b.chapIdx) ||
+      (a.wordIdx - b.wordIdx));
+  });
+
+  _sentIndex = idx;
+  return idx;
+}
+
+// 这个词一共出现在几句里。没例句的词返回 0，界面把药丸画成灰态。
+function sentenceCountFor(bookId, en) {
+  const arr = sentIndex().get(String(en || '').toLowerCase());
+  return arr ? arr.length : 0;
+}
+
+// 行尾「例句 N」药丸：橙描边 = 可点，和弹框里的「听发音」同一套视觉语言。
+// N=0 时画灰态、不响应点击（这个词还没有例句）。
+function drawSentPill(rect, n) {
+  const on = n > 0;
+  ctx.fillStyle = tone(on ? surface(0.98) : surface(0.82));
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, rect.h / 2);
+  ctx.fill();
+  ctx.lineWidth = inkLineWidth(on ? 1.6 : 1);
+  ctx.strokeStyle = tone(on ? '#ff7a18' : 'rgba(138,90,43,0.22)');
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, rect.h / 2);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '13px sans-serif';
+  ctx.fillStyle = tone(on ? '#ff7a18' : 'rgba(138,90,43,0.45)');
+  ctx.fillText(on ? ('例句 ' + n) : '例句 —', rect.x + rect.w / 2, rect.y + rect.h / 2);
+}
 
 function chunkedWidth(units, gap) {
   return measureChunkedWidth(units, gap, measureTextCached);
@@ -143,8 +236,16 @@ function chunkedWidth(units, gap) {
 
 // 不做块隔离：清掉块边界（chunkStart），保留字符与「例外块」的琥珀色。
 // 全站除「整体认读 · 拼写输入栏」以外，一律用这个：词就是一行等距字母。
+// 结果按词缓存：列表滚动时每帧、每行都要这份数组，不缓存等于每秒新建上千个对象，GC 会抖。
+const flatUnitsCache = new Map();
 function flatUnits(word) {
-  return glyphUnits(word).map((u) => ({ ch: u.ch, chunkStart: false, exc: u.exc }));
+  const k = String(word);
+  const hit = flatUnitsCache.get(k);
+  if (hit) return hit;
+  const v = glyphUnits(k).map((u) => ({ ch: u.ch, chunkStart: false, exc: u.exc }));
+  if (flatUnitsCache.size >= 1600) flatUnitsCache.clear();
+  flatUnitsCache.set(k, v);
+  return v;
 }
 
 // 绘制圆角矩形路径（兼容各基础库，不依赖 ctx.roundRect）
@@ -398,7 +499,15 @@ let lexClearBtn = null;         // 搜索框右侧 ✕
 let lexListTop = 0;             // 列表可视区（draw 与 onTouchMove 共用）
 let lexListBottom = 0;
 let lexTouchStartY = 0;         // 按下点，用于判断是否在拖动列表
+let lexTouchStartX = 0;         // 横滑例句用：起手 x
 let lexSpeakers = [];           // 每行小喇叭的可点区域 [{rect, word, bookId}]
+// 词典一行：单词 / 中文 / 所属单元。例句不占行，走行尾「例句 N」药丸打开弹层。
+// draw 与 onTouchMove 共用，避免两边各写一份导致滚动上限对不上。
+const LEX_ROW_H = 86, LEX_ROW_GAP = 8;
+let lexRowRects = [];           // 每行 {key, y, h}，点行定位与弹层打开位置
+let lexSentBtns = [];           // 行尾「例句 N」药丸的可点区域 [{rect, en, cn, bookId, grade, unitEn, n}]
+let lexSentPanel = null;        // 用法弹层 {en, cn, own, others[], scrollY}；null = 不显示
+let lexSentDragY = null;        // 弹层内滚动的上一次手指 y
 let lexAudioDl = null;          // 词典发音分包下载中 {gid, name, word, pct}
 let lexDlGen = 0;               // 下载代号：换词/换册点击后，旧回调自行作废
 let lexBookId = '';             // 章节筛选：'' = 全部章节；否则是册 id（g3/g3b/…）
@@ -1269,7 +1378,7 @@ function enterWordList(chapterId) {
   wordListItems = [];
   words.forEach((w) => {
     const k = w.en.toLowerCase();
-    if (!seen[k]) { seen[k] = 1; wordListItems.push({ en: w.en, cn: w.cn }); }
+    if (!seen[k]) { seen[k] = 1; wordListItems.push({ en: w.en, cn: w.cn, bookId: currentGradeId }); }
   });
   wordListScrollY = 0;
   state = 'wordList';
@@ -4188,7 +4297,7 @@ function drawWordList() {
   const listTop = Math.max(Math.round(H * 0.155), TITLE_Y + 36);
   const listBottom = LIST_BOTTOM;
   const listH = listBottom - listTop;
-  const rowH = 60, gap = 8;
+  const rowH = 84, gap = 8;      // 三排：单词 / 中文 / 例句（例句占整行，喇叭上靠）
   const contentH = wordListItems.length * (rowH + gap);
   const maxScroll = Math.max(0, contentH - listH);
   if (wordListScrollY > maxScroll) wordListScrollY = maxScroll;
@@ -4236,13 +4345,13 @@ function drawWordList() {
         cx2 += chunkGap;
         ctx.fillStyle = tone('rgba(46,125,50,0.22)');
         ctx.beginPath();
-        ctx.arc(cx2 - chunkGap / 2, y + 22 + enFont * 0.30, Math.max(1.2, enFont * 0.07), 0, Math.PI * 2);
+        ctx.arc(cx2 - chunkGap / 2, y + 19 + enFont * 0.30, Math.max(1.2, enFont * 0.07), 0, Math.PI * 2);
         ctx.fill();
       }
       const cw = measureTextCached(ch);
       if (listReadKey === enKey && listReadIdx >= 0 && isLetter && letterPos === listReadIdx) {
         ctx.fillStyle = tone('rgba(30,136,229,0.16)');
-        roundRectPath(ctx, cx2 - 1, y + 22 - enFont * 0.62, cw + 2, enFont * 1.24, 4);
+        roundRectPath(ctx, cx2 - 1, y + 19 - enFont * 0.62, cw + 2, enFont * 1.24, 4);
         ctx.fill();
         ctx.fillStyle = tone('#1565c0');
       } else {
@@ -4250,15 +4359,34 @@ function drawWordList() {
         ctx.fillStyle = tone(units[k].exc ? '#c85a0c' : '#2e7d32');
       }
       if (isLetter) letterPos += 1;
-      ctx.fillText(ch, cx2, y + 22);
+      ctx.fillText(ch, cx2, y + 19);
       cx2 += cw;
     }
     // 中文释义（小一号）
     ctx.fillStyle = tone('#8a5a2b');
     ctx.font = '18px sans-serif';
-    ctx.fillText(it.cn, rx + 16, y + 43, textRight - (rx + 16));
-    // 右侧两个同款圆喇叭并排：听发音（声波）+ 读字母（abc）
-    const btnY = y + (rowH - btnSize) / 2;
+    ctx.fillText(it.cn, rx + 16, y + 47, textRight - (rx + 16));
+
+    // 第三行：例句。喇叭已经上靠到第一行的高度，这一行可以用满整行宽度。
+    // 15px + 数据限长 40 字符 = 最宽约 300px，311px 的列宽里稳定放得下，
+    // 不会再因为系统字体略宽就顶出卡片；while 只是兜底，正常不触发。
+    const sent = sentenceOf(it.bookId, it.en);
+    if (sent) {
+      const sentLeft = rx + 16;
+      const sentW = rw - 32;
+      let sFont = Math.min(15, W * 0.041);
+      ctx.font = Math.floor(sFont) + 'px sans-serif';
+      while (sFont > 12 && measureTextCached(sent) > sentW) {
+        sFont -= 1;
+        ctx.font = Math.floor(sFont) + 'px sans-serif';
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = tone('#6b4a2a');
+      ctx.fillText(sent, sentLeft, y + 69);
+      ctx.textAlign = 'left';
+    }
+    // 右侧两个同款圆喇叭并排：听发音（声波）+ 读字母（abc）——上靠到单词/中文那一带
+    const btnY = y + 6;
     const readRect = { x: W - 32 - btnSize, y: btnY, w: btnSize, h: btnSize };
     const speakRect = { x: readRect.x - btnGap - btnSize, y: btnY, w: btnSize, h: btnSize };
     drawSpeaker(speakRect);
@@ -4462,7 +4590,7 @@ function drawLexicon() {
   lexListTop = countY + 16;
   lexListBottom = LIST_BOTTOM;   // 下载改成全屏遮罩后，列表不用再让位（遮罩盖住整页）
   const listH = Math.max(0, lexListBottom - lexListTop);
-  const rowH = 86, gap = 8;                        // 一行三排：单词 / 中文 / 所属单元
+  const rowH = LEX_ROW_H, gap = LEX_ROW_GAP;       // 一行四排：单词 / 中文 / 所属单元 / 例句
   const contentH = lexRows.length * (rowH + gap);
   const maxScroll = Math.max(0, contentH - listH);
   if (lexScrollY > maxScroll) lexScrollY = maxScroll;
@@ -4482,13 +4610,16 @@ function drawLexicon() {
   ctx.clip();
 
   const rx = 16, rw = W - 32;
-  const spkS = 30;                                 // 每行右侧小喇叭：点它读这个单词
-  const spkX = rx + rw - 12 - spkS;
-  const gradeRight = spkX - 10;                    // 年级就贴在喇叭左边（只显示年级，单元挪到第三行）
-  const listTextRight = gradeRight - 34;           // 三行文字区的右边界
+  const spkS = 30;                                  // 右侧竖列上：小喇叭（点它读这个单词）
+  const pillW = 76, pillH = 28;                     // 右侧竖列下：「例句 N」药丸
+  const pillX = rx + rw - 12 - pillW;
+  const spkX = pillX + (pillW - spkS) / 2;          // 喇叭与药丸上下对齐成一条竖列
+  const listTextRight = pillX - 12;                 // 三行文字区的右边界
   const rowLeft = rx + 14;
   const maxW = listTextRight - rowLeft;
   lexSpeakers = [];
+  lexRowRects = [];
+  lexSentBtns = [];
 
   lexRows.forEach((it, i) => {
     const y = lexListTop + i * (rowH + gap) - lexScrollY;
@@ -4497,10 +4628,17 @@ function drawLexicon() {
     roundRectPath(ctx, rx, y, rw, rowH, 14);
     ctx.fill();
 
-    // 右侧小喇叭（点一下读这个单词），竖直居中
-    const spkY = y + (rowH - spkS) / 2;
+    // 右侧竖列：上喇叭、下「例句 N」药丸，两者共用一条右对齐线，不挤压左侧文字
+    const spkY = y + 10;
     drawSpeaker({ x: spkX, y: spkY, w: spkS, h: spkS });
-    lexSpeakers.push({ rect: { x: spkX - 10, y: spkY - 10, w: spkS + 20, h: spkS + 20 }, word: it.en, bookId: it.bookId });
+    lexSpeakers.push({ rect: { x: spkX - 8, y: spkY - 8, w: spkS + 16, h: spkS + 16 }, word: it.en, bookId: it.bookId });
+
+    // 「例句 N」：N 是这个单词一共出现在几句话里（含它自己那句），
+    // 数字直接把「点开能看到几条」告诉用户，不用猜按钮是干什么的。
+    const sentN = sentenceCountFor(it.bookId, it.en);
+    const pillRect = { x: pillX, y: spkY + spkS + 4, w: pillW, h: pillH };
+    drawSentPill(pillRect, sentN);
+    lexSentBtns.push({ rect: pillRect, en: it.en, cn: it.cn, bookId: it.bookId, grade: it.grade, unitEn: it.unitEn, n: sentN });
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -4525,15 +4663,13 @@ function drawLexicon() {
     if (cn !== (it.cn || '—')) cn = cn.slice(0, -1) + '…';
     ctx.fillText(cn, rowLeft, cyRow + 5);
 
-    // 第三行：所属单元（英文标题，放不下就在这一行里跑马灯）
+    // 第三行：出处（年级 + 单元英文标题）。原来年级单挂在喇叭边，现在右边让给了
+    // 「例句」药丸，两者并成一句「三上 · Unit 1」更整齐，放不下就在这一行跑马灯。
     const unitFont = Math.floor(Math.min(12, W * 0.031));
-    if (drawMarqueeLeft(it.unitEn || '', rowLeft, cyRow + 25, maxW, unitFont, '#b99274')) lexMarquee = true;
+    const from = it.grade ? (it.grade + ' · ' + (it.unitEn || '')) : (it.unitEn || '');
+    if (drawMarqueeLeft(from, rowLeft, cyRow + 25, maxW, unitFont, '#b99274')) lexMarquee = true;
 
-    // 喇叭左边：只放所属年级
-    ctx.textAlign = 'right';
-    ctx.font = Math.floor(Math.min(13, W * 0.034)) + 'px sans-serif';
-    ctx.fillStyle = tone('#b99274');
-    ctx.fillText(it.grade, gradeRight, spkY + spkS / 2);
+    lexRowRects.push({ key: it.bookId + '|' + it.en, y: y, h: rowH });
   });
 
   ctx.restore();
@@ -4552,6 +4688,180 @@ function drawLexicon() {
   if (lexMarquee) marqueeDirty = true;
 
   drawLexDownload();
+}
+
+// ---- 词典「用法」弹层：一个词自己的例句 + 其他句子里用到它的地方 ----
+let lexSentClose = null;
+
+// 按宽度折行（英文按空格切，超长单词独占一行）
+function wrapLines(text, maxW, fontPx) {
+  ctx.font = fontPx + 'px sans-serif';
+  const words = String(text || '').split(' ');
+  const lines = [];
+  let cur = '';
+  words.forEach((w) => {
+    const t = cur ? (cur + ' ' + w) : w;
+    if (cur && measureTextCached(t) > maxW) { lines.push(cur); cur = w; }
+    else cur = t;
+  });
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+// 点「例句 N」打开：自己那句放最上面，下面列出其他用到这个词的句子，全量铺开、内部滚动。
+// 高频词（is 427 / the 338 / my 293）会有两三百条，但不截断也扛得住：排版只在打开时做一次
+// （layoutKey 缓存），绘制按可见区裁（见 drawLexSentPanel 里的 forEach），滚动时每帧真正
+// fillText 的只有一屏。原先只列前 40 条并写「还有 N 条，换个词看更清楚」，既没必要也像劝退。
+
+function openLexSent(btn) {
+  const key = String(btn.en || '').toLowerCase();
+  const all = sentIndex().get(key) || [];
+  const own = sentenceOf(btn.bookId, btn.en);
+  const allOthers = all
+    .filter((o) => !(o.head === btn.en && o.bookId === btn.bookId))
+    .map((o) => ({ sent: o.sent, from: o.from }));
+  lexSentPanel = {
+    en: btn.en, cn: btn.cn || '', own: own,
+    others: allOthers,
+    scrollY: 0
+  };
+}
+
+// 弹层「其他句子」块的三组数字。句子 15/22，出处 11px 贴在最后一行基线下 16，
+// 块高 = 行数 × 22 + 26 → 句子底到出处顶 4px、出处底到下一句顶 19px：成组，又分得开。
+// 出处一旦贴得离下一句更近，视觉上就会被读成「下一句的来源」。
+const LEX_OTH = { fs: 15, lh: 22, fromFs: 11, fromDrop: 16, pad: 26, firstBase: 14 };
+
+function drawLexSentPanel() {
+  const p = lexSentPanel;
+  if (!p) return;
+  ctx.fillStyle = tone('rgba(0,0,0,0.45)');
+  ctx.fillRect(0, 0, W, H);
+
+  const cardW = Math.min(340, W - 36);
+  const cardH = Math.min(520, H * 0.72);
+  const cardX = W / 2 - cardW / 2;
+  const cardY = (H - cardH) / 2;
+  ctx.fillStyle = tone(surface(0.98));
+  roundRectPath(ctx, cardX, cardY, cardW, cardH, 22);
+  ctx.fill();
+
+  // 标题：单词 + 中文
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '26px sans-serif';
+  ctx.fillStyle = tone('#2e7d32');
+  ctx.fillText(p.en, cardX + 20, cardY + 38);
+  const wW = measureTextCached(p.en);
+  ctx.font = '15px sans-serif';
+  ctx.fillStyle = tone('#8a5a2b');
+  ctx.fillText(p.cn, cardX + 20 + wW + 10, cardY + 40);
+
+  // 关闭
+  lexSentClose = { x: cardX + cardW - 50, y: cardY + 12, w: 38, h: 38 };
+  ctx.strokeStyle = tone('rgba(138,90,43,0.4)');
+  ctx.lineWidth = inkLineWidth(1.6);
+  ctx.beginPath();
+  ctx.arc(lexSentClose.x + 19, lexSentClose.y + 19, 15, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(lexSentClose.x + 13, lexSentClose.y + 13);
+  ctx.lineTo(lexSentClose.x + 25, lexSentClose.y + 25);
+  ctx.moveTo(lexSentClose.x + 25, lexSentClose.y + 13);
+  ctx.lineTo(lexSentClose.x + 13, lexSentClose.y + 25);
+  ctx.stroke();
+
+  const listTop = cardY + 66;
+  const listBottom = cardY + cardH - 14;
+  const listH = Math.max(0, listBottom - listTop);
+  const left = cardX + 20;
+  const textW = cardW - 40;
+
+  // 先排版（内容可能几十条），再按滚动画可见部分。
+  // 排版结果按「词 + 文案宽度」缓存：滚动时只改 scrollY，不重排。
+  // 原来每帧对 60+ 条句子重新 wrapLines（每条都调 measureText），是弹层一滚就卡的直接原因。
+  const layoutKey = p.en + '|' + Math.round(textW) + '|' + Math.round(listH) + '|' + p.others.length;
+  let laid, cy;
+  if (p._key === layoutKey && p._laid) {
+    laid = p._laid;
+    cy = p._cy;
+  } else {
+    cy = 0;
+    laid = [];
+    if (p.own) {
+      laid.push({ kind: 'label', text: '这个词的例句', y: cy, h: 24 });
+      cy += 24;
+      const fs = 18, lh = 26;
+      const lines = wrapLines(p.own, textW, fs);
+      const h = lines.length * lh + 14;
+      laid.push({ kind: 'own', y: cy, h: h, lines: lines, fs: fs, lh: lh });
+      cy += h;
+    }
+    if (p.others.length) {
+      laid.push({ kind: 'label', text: '其他句子里用到它 · ' + p.others.length + ' 条', y: cy, h: 28 });
+      cy += 28;
+      p.others.forEach((o) => {
+        const fs = LEX_OTH.fs, lh = LEX_OTH.lh;
+        const lines = wrapLines(o.sent, textW, fs);
+        // 句子 + 出处是一组：块底留够，出处贴自己那句、远离下一句。
+        // 原来 h 只加 18、出处贴在句子下 11px 处，结果出处离下一句只剩 2px，视觉上归错了组。
+        const h = lines.length * lh + LEX_OTH.pad;
+        laid.push({ kind: 'other', y: cy, h: h, lines: lines, fs: fs, lh: lh, from: o.from });
+        cy += h;
+      });
+    }
+    p._key = layoutKey;
+    p._laid = laid;
+    p._cy = cy;
+  }
+  const maxScroll = Math.max(0, cy - listH);
+  lexSentMaxScroll = maxScroll;    // 惯性滚动要读同一个上限
+  if (p.scrollY > maxScroll) p.scrollY = maxScroll;
+  if (p.scrollY < 0) p.scrollY = 0;
+
+  if (!p.own && !p.others.length) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = tone('rgba(138,90,43,0.6)');
+    ctx.font = '15px sans-serif';
+    ctx.fillText('这个词还没有例句', W / 2, listTop + 40);
+    return;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cardX, listTop, cardW, listH);
+  ctx.clip();
+  laid.forEach((b) => {
+    const y = listTop + b.y - p.scrollY;
+    if (y + b.h < listTop || y > listBottom) return;
+    ctx.textAlign = 'left';
+    if (b.kind === 'label') {
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = tone('rgba(138,90,43,0.62)');
+      ctx.fillText(b.text, left, y + 12);
+      return;
+    }
+    ctx.font = b.fs + 'px sans-serif';
+    ctx.fillStyle = tone(b.kind === 'own' ? '#5a2d00' : '#6b4a2a');
+    b.lines.forEach((ln, k) => ctx.fillText(ln, left, y + 14 + k * b.lh));
+    if (b.kind === 'other') {
+      // 出处贴着自己那句：最后一行基线 + fromDrop（11px 字的字顶因此离句子底 4px）
+      ctx.font = LEX_OTH.fromFs + 'px sans-serif';
+      ctx.fillStyle = tone('#b99274');
+      ctx.fillText(b.from, left,
+        y + LEX_OTH.firstBase + (b.lines.length - 1) * b.lh + LEX_OTH.fromDrop);
+    }
+  });
+  ctx.restore();
+
+  // 滚动条
+  if (maxScroll > 0) {
+    const barH = Math.max(24, listH * listH / cy);
+    const barY = listTop + (listH - barH) * (p.scrollY / maxScroll);
+    ctx.fillStyle = tone('rgba(160,106,51,0.22)');
+    roundRectPath(ctx, cardX + cardW - 8, barY, 3, barH, 1.5);
+    ctx.fill();
+  }
 }
 
 // ============ 认读闪卡（flash）============
@@ -5783,6 +6093,23 @@ function drawStaffRow(x, y, w, h, text, color) {
 
 // 答对后的弹框：显示单词与中文释义，附“下一个”按钮
 // opts 可选：{title, word, meaning, nextLabel}，不传时保持拼写练习原行为
+// 拼对弹框里例句的排版：20px 最多两行，真遇到更长的先降到 18px，仍超才截到两行。
+// 抽成函数是为了让 tools/check_sentences.js 能直接问「这句在弹框里几行」，
+// 不必再复制一份算法（两处算法一分叉，几何断言就失效了）。
+function dialogSentLayout(word) {
+  const cardW = Math.min(340, W - 50);
+  const gridW = cardW - 44;
+  const sentText = sentenceOf(currentGradeId, word);
+  let fs = 20;
+  let lines = sentText ? wrapLines(sentText, gridW, 20) : [];
+  if (lines.length > 2) {
+    fs = 18;
+    lines = wrapLines(sentText, gridW, 18);
+  }
+  if (lines.length > 2) lines = lines.slice(0, 2);
+  return { text: sentText, fs: fs, lines: lines, cardW: cardW, gridW: gridW };
+}
+
 function drawSpellDialog(opts) {
   const o = opts || {};
   const word = (o.word !== undefined) ? o.word : spellWord;
@@ -5792,9 +6119,14 @@ function drawSpellDialog(opts) {
   ctx.fillStyle = tone('rgba(0,0,0,0.45)');
   ctx.fillRect(0, 0, W, H);
 
-  const cardW = Math.min(340, W - 50);
+  const lay = dialogSentLayout(word);
+  const sentText = lay.text;
+  const sentFs = lay.fs;
+  const sentLines = lay.lines;
+  const cardW = lay.cardW;
   const gridH = 78;
-  const cardH = 336;
+  const gridW = lay.gridW;
+  const cardH = sentText ? (sentLines.length > 1 ? 392 : 364) : 336;
   const cardX = W / 2 - cardW / 2;
   const cardY = H / 2 - cardH / 2;
   ctx.fillStyle = tone('#ffffff');
@@ -5808,16 +6140,25 @@ function drawSpellDialog(opts) {
   ctx.fillText(title, W / 2, cardY + 42);
 
   const gridX = cardX + 22;
-  const gridW = cardW - 44;
   // 原来的单格样式：一个四线三格放正确单词，下面释义，再下面两个按钮。
   // 孩子拼错的过程不在这里回放。
   drawStaffRow(gridX, cardY + 90, gridW, gridH, word, '#5a2d00');
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  // 中文压到格框下方 40px：四线格的基线在第三条线上，down-stroke（g / y / p）往下
+  // 还要走十来像素，原来 194 只有 26px 的净空，goodbye 这类词会顶到中文字头上。
   ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '24px sans-serif';
-  ctx.fillText(meaning, W / 2, cardY + 206);
+  ctx.fillText(meaning, W / 2, cardY + 208);
+
+  // 例句：贴着中文下面，字号比中文小一档，颜色随正文棕
+  if (sentLines.length) {
+    ctx.font = sentFs + 'px sans-serif';
+    ctx.fillStyle = tone('#6b4a2a');
+    const baseY = sentLines.length > 1 ? 246 : 244;
+    sentLines.forEach((ln, k) => ctx.fillText(ln, W / 2, cardY + baseY + k * 26));
+  }
 
   // 底部两个并排按钮：左“听发音”（白底橙框），右“下一个”（橙底白字）
   const btnH = 64;
@@ -5881,7 +6222,7 @@ function draw() {
   else if (state === 'audioPack') drawAudioPack();
   else if (state === 'settle') drawSettle();
   else if (state === 'minpair') drawMinPair();
-  else if (state === 'lexicon') drawLexicon();
+  else if (state === 'lexicon') { drawLexicon(); drawLexSentPanel(); }
   if (toastUntil > nowMs()) drawToast();   // 轻提示浮在所有页面之上
   // 记录「这份命中区属于哪个状态」：各页的按钮矩形都是在 draw 里写出来的，
   // 触摸前用它保证「即将点到的矩形确实属于当前页」，见 onTouchStart 开头的补画逻辑。
@@ -6438,6 +6779,8 @@ function loop() {
     if (allGone) matchDone = true;
   }
   update(dt);   // 物理与计时永远按 dt 推进，与绘制帧率解耦（跳过绘制不会让字母停住）
+  // 滚动惯性在绘制判定之前推进：它自己会 markDirty，所以滑行期间每帧都会重绘
+  stepMomentum(now);
   // 是否需要画这一帧：有脏标记 / 状态刚切换（命中区必须重算）/ 动态页到点
   const full = !!ANIM_FULL[state];
   const half = !!ANIM_HALF[state];
@@ -6452,6 +6795,165 @@ function loop() {
     lastDrawAt = now;
   }
   raf(loop);
+}
+
+// ---- 滚动：统一入口 + 惯性 ----
+// 微信小游戏的 touchmove 到抬手就断，列表「抬起来就死」，没有系统那种滑行手感。
+// 这里做两件事：
+//   1) 把六处分散的 scrollY ± dy + clamp 收成一个 applyScrollDelta，draw 与触摸共用同一套上限；
+//   2) 按最近 90ms 的位移估速度，抬手后继续滚，每 16ms × MOM_DAMP 衰减，撞边 / 触摸即停。
+const MOM_DAMP = 0.94;        // 每 16ms 保留的比例
+const MOM_MIN = 0.03;         // px/ms，低于这个直接停
+const MOM_START = 0.18;       // px/ms，抬手速度太小就不滑（避免轻点后内容自己抖）
+const MOM_SAMPLE_MS = 90;
+const MOM_MAX_V = 3.2;        // px/ms 上限，防止甩一下飞出好几屏
+
+let lastScrollKind = '';      // 最近一次滚的是哪个列表
+let scrollSamples = [];       // [{t, y}] 最近 90ms 的触点
+let mom = null;               // { kind, v, t } 惯性进行中
+let lexSentMaxScroll = 0;     // 弹层上限，drawLexSentPanel 每帧写，惯性要读
+
+function scrollStateOf(kind) {
+  if (kind === 'lexSent') return 'lexicon';
+  if (kind === 'linkList') return 'link';
+  return kind;
+}
+
+// 唯一的滚动写入口。dy 是「手指位移增量」：正 = 手指往下滑，内容随之下移。
+// 统一成手指坐标系后，触摸和惯性（mom.v）传进来的数就是同一个意思，不会反。
+function applyScrollDelta(kind, dy) {
+  dy = Number(dy) || 0;
+  if (!dy) return;
+  if (kind === 'grade') {
+    gradeScrollY -= dy;
+    const topY = Math.max(Math.round(H * 0.20), SUB_Y + 40);
+    const gap = 12;
+    const listH = LIST_BOTTOM - topY;
+    const cardH = Math.max(62, Math.min(88, (listH - gap * (GRADES.length - 1)) / GRADES.length));
+    const contentH = GRADES.length * cardH + gap * (GRADES.length - 1);
+    const maxScroll = Math.max(0, contentH - listH);
+    if (gradeScrollY < 0) gradeScrollY = 0;
+    if (gradeScrollY > maxScroll) gradeScrollY = maxScroll;
+  } else if (kind === 'chapter') {
+    chapterScrollY -= dy;
+    const startY = Math.max(Math.round(H * 0.205), SUB_Y + 44);
+    const rowH = 72, gap = 16;
+    const listH = (CONTENT_BOTTOM - 24) - startY;
+    const contentH = SPELL_CHAPTERS.length * (rowH + gap);
+    const maxScroll = Math.max(0, contentH - listH);
+    if (chapterScrollY < 0) chapterScrollY = 0;
+    if (chapterScrollY > maxScroll) chapterScrollY = maxScroll;
+  } else if (kind === 'wordList') {
+    wordListScrollY -= dy;
+    const listTop = Math.max(Math.round(H * 0.155), TITLE_Y + 36);
+    const listH = LIST_BOTTOM - listTop;
+    const contentH = wordListItems.length * (84 + 8);   // 与 drawWordList 的 rowH / gap 同步
+    const maxScroll = Math.max(0, contentH - listH);
+    if (wordListScrollY < 0) wordListScrollY = 0;
+    if (wordListScrollY > maxScroll) wordListScrollY = maxScroll;
+  } else if (kind === 'lexicon') {
+    lexScrollY -= dy;
+    const listH = Math.max(0, lexListBottom - lexListTop);
+    const contentH = lexRows.length * (LEX_ROW_H + LEX_ROW_GAP);
+    const maxScroll = Math.max(0, contentH - listH);
+    if (lexScrollY < 0) lexScrollY = 0;
+    if (lexScrollY > maxScroll) lexScrollY = maxScroll;
+  } else if (kind === 'progress') {
+    progressScrollY -= dy;
+    const listH = Math.max(0, progressListBottom - progressListTop);
+    const contentH = progress.getWrongWords().length * 52;
+    const maxScroll = Math.max(0, contentH - listH);
+    if (progressScrollY < 0) progressScrollY = 0;
+    if (progressScrollY > maxScroll) progressScrollY = maxScroll;
+  } else if (kind === 'nav') {
+    navScrollY -= dy;
+    if (navScrollY < 0) navScrollY = 0;
+    if (navScrollY > navMaxScrollY) navScrollY = navMaxScrollY;
+  } else if (kind === 'linkList') {
+    linkListScrollY -= dy;
+    const listH = Math.max(0, linkListBottom - linkListTop);
+    const maxScroll = Math.max(0, linkListContentH - listH);
+    if (linkListScrollY < 0) linkListScrollY = 0;
+    if (linkListScrollY > maxScroll) linkListScrollY = maxScroll;
+  } else if (kind === 'lexSent') {
+    if (!lexSentPanel) return;
+    lexSentPanel.scrollY -= dy;
+    if (lexSentPanel.scrollY < 0) lexSentPanel.scrollY = 0;
+    if (lexSentPanel.scrollY > lexSentMaxScroll) lexSentPanel.scrollY = lexSentMaxScroll;
+  } else {
+    return;
+  }
+  lastScrollKind = kind;
+  markDirty();
+}
+
+function readScrollY(kind) {
+  if (kind === 'grade') return gradeScrollY;
+  if (kind === 'chapter') return chapterScrollY;
+  if (kind === 'wordList') return wordListScrollY;
+  if (kind === 'lexicon') return lexScrollY;
+  if (kind === 'progress') return progressScrollY;
+  if (kind === 'nav') return navScrollY;
+  if (kind === 'linkList') return linkListScrollY;
+  if (kind === 'lexSent') return lexSentPanel ? lexSentPanel.scrollY : 0;
+  return 0;
+}
+
+// 采样触点，抬手时用「最近 90ms 的位移 / 时间」当速度（比相邻两帧稳，抗抖动）
+function sampleScroll(y) {
+  const t = nowMs();
+  scrollSamples.push({ t: t, y: y });
+  while (scrollSamples.length > 2 && t - scrollSamples[0].t > MOM_SAMPLE_MS) scrollSamples.shift();
+  if (scrollSamples.length > 12) scrollSamples.shift();
+}
+
+// 手指滑动速度（px/ms），坐标系与 applyScrollDelta 的 dy 一致：
+// 手指上滑 → y 变小 → 返回负值；手指下滑 → 正值。
+// 惯性直接喂这个数，方向和拖拽必然同向。
+function velocityOf(pts) {
+  const n = pts ? pts.length : 0;
+  if (n < 2) return 0;
+  const a = pts[0], b = pts[n - 1];
+  const dt = b.t - a.t;
+  if (dt <= 0) return 0;
+  let v = (b.y - a.y) / dt;
+  if (v > MOM_MAX_V) v = MOM_MAX_V;
+  if (v < -MOM_MAX_V) v = -MOM_MAX_V;
+  return v;
+}
+
+function takeScrollVelocity() {
+  const v = velocityOf(scrollSamples);
+  scrollSamples = [];
+  return v;
+}
+
+function startMomentum(kind, v) {
+  if (!kind || Math.abs(v) < MOM_START) return;
+  if (scrollStateOf(kind) !== state) return;   // 抬手瞬间页面已经切走就别滑了
+  mom = { kind: kind, v: v, t: nowMs() };
+}
+
+// 每帧推进一步；返回是否还在滑（调用方据此保持重绘）
+function stepMomentum(now) {
+  if (!mom) return false;
+  if (scrollStateOf(mom.kind) !== state) { mom = null; return false; }
+  const dt = Math.min(Math.max(now - mom.t, 0), 32);
+  mom.t = now;
+  if (dt <= 0) return true;
+  const before = readScrollY(mom.kind);
+  applyScrollDelta(mom.kind, mom.v * dt);
+  const after = readScrollY(mom.kind);
+  // 撞到顶 / 底：立刻停，别让它继续空转
+  if (after === before) { mom = null; return false; }
+  mom.v *= Math.pow(MOM_DAMP, dt / 16);
+  if (Math.abs(mom.v) < MOM_MIN) { mom = null; return false; }
+  return true;
+}
+
+function stopMomentum() {
+  mom = null;
+  scrollSamples = [];
 }
 
 // ---- 触摸输入 ----
@@ -6472,6 +6974,10 @@ function handleTouchStart(e) {
   const p = getPoint(e);
   if (!p) return;
   const px = p.x, py = p.y;
+
+  // 一碰就停：手指按下的瞬间，上一段惯性必须立刻让位给手指
+  stopMomentum();
+  sampleScroll(py);   // 把起手点作为第一个速度样本，快速短拨也能甩出去
 
   // 各页按钮矩形是 draw 时写入的全局变量。若这一页还没画过（状态刚切换，
   // 或未来做了按需渲染跳过了某些帧），先补画一帧再判定命中，杜绝「点到上一页按钮」。
@@ -6518,6 +7024,16 @@ function handleTouchStart(e) {
   } else if (state === 'lexicon') {
     // 发音分包下载中：模态锁定，任何触摸都不响应（含返回），下完/失败/超时自动解除
     if (lexAudioDl) { lexStopTyping(); return; }
+    // 「用法」弹层打开时，触摸只归弹层：关掉就返回，别透到下面的列表
+    if (lexSentPanel) {
+      if (lexSentClose && hit(lexSentClose, px, py)) { lexSentPanel = null; markDirty(); return; }
+      const cw = Math.min(340, W - 36), ch = Math.min(520, H * 0.72);
+      const cx = W / 2 - cw / 2, cy0 = (H - ch) / 2;
+      if (px < cx || px > cx + cw || py < cy0 || py > cy0 + ch) { lexSentPanel = null; markDirty(); return; }
+      lexSentDragY = py;
+      lastTouchY = py;
+      return;
+    }
     if (hit(lexPageBack, px, py)) { lexStopTyping(); lexQuery = ''; lexBookId = ''; lexScrollY = 0; lexAudioDl = null; lexDlGen += 1; state = 'nav'; return; }
     if (lexClearBtn && hit(lexClearBtn, px, py)) { lexQuery = ''; lexScrollY = 0; lexStartTyping(); return; }
     if (lexSearchBox && hit(lexSearchBox, px, py)) { lexStartTyping(); return; }
@@ -6532,6 +7048,10 @@ function handleTouchStart(e) {
     }
     for (const sp of lexSpeakers) {
       if (hit(sp.rect, px, py)) { lexStopTyping(); lexSpeak(sp); return; }   // 行内小喇叭：读这个单词
+    }
+    // 行尾「例句 N」：打开用法弹层（N=0 的灰态不响应）
+    for (const b of lexSentBtns) {
+      if (b.n > 0 && hit(b.rect, px, py)) { lexStopTyping(); openLexSent(b); markDirty(); return; }
     }
     lexStopTyping();                    // 点列表空白处收起键盘，方便看全屏
     lexTouchStartY = py;
@@ -6834,6 +7354,8 @@ adapter.onTouchStart(handleTouchStart);
 
 // 列表上下拖动滚动（grade / chapter / wordList 三个状态生效）
 adapter.onTouchMove((e) => {
+  const pMove = getPoint(e);
+  if (pMove) sampleScroll(pMove.y);    // 给抬手惯性攒速度样本
   markDirty();   // 滚动 / 连线 / 拖动都会改画面，下一帧重绘
   // 字母连连：拖动经过相邻格子时延长连线路径
   if (state === 'link') {
@@ -6841,12 +7363,7 @@ adapter.onTouchMove((e) => {
     if (linkListDragging) {
       const p = getPoint(e);
       if (p) {
-        if (linkListLastY !== null) {
-          const dy = p.y - linkListLastY;
-          const listH = Math.max(0, linkListBottom - linkListTop);
-          const maxScroll = Math.max(0, linkListContentH - listH);
-          linkListScrollY = Math.max(0, Math.min(maxScroll, linkListScrollY - dy));
-        }
+        if (linkListLastY !== null) applyScrollDelta('linkList', p.y - linkListLastY);
         linkListLastY = p.y;
       }
       lastTouchY = null;
@@ -6893,10 +7410,23 @@ adapter.onTouchMove((e) => {
       const dy = p0.y - navTouchStartY;
       if (Math.abs(dy) > 8) navTouchMoved = true;
       if (navTouchMoved) {
-        navScrollY = Math.max(0, Math.min(navMaxScrollY, navScrollStartY - dy));
+        // dy 是相对起手的累计位移 → 先算目标偏移，再折成增量交给统一入口
+        // （直接传目标值会被 applyScrollDelta 再取反一次，形成 2 倍速度 + 漂移）
+        const target = Math.max(0, Math.min(navMaxScrollY, navScrollStartY - dy));
+        applyScrollDelta('nav', navScrollY - target);
         navPendingCard = null;
         navChipDrag = null;
       }
+    }
+    lastTouchY = null;
+    return;
+  }
+  // 词典「用法」弹层：只滚弹层，底下的列表一动不动
+  if (state === 'lexicon' && lexSentPanel) {
+    const pp = getPoint(e);
+    if (pp && lexSentDragY !== null) {
+      applyScrollDelta('lexSent', pp.y - lexSentDragY);
+      lexSentDragY = pp.y;
     }
     lastTouchY = null;
     return;
@@ -6908,53 +7438,18 @@ adapter.onTouchMove((e) => {
     const dy = p.y - lastTouchY;
     if (state === 'grade') {
       if (Math.abs(p.y - gradeTouchStartY) > 8) gradeTouchMoved = true;
-      gradeScrollY -= dy;
-      const topY = Math.max(Math.round(H * 0.20), SUB_Y + 40);
-      const gap = 12;
-      const listH = LIST_BOTTOM - topY;
-      const cardH = Math.max(62, Math.min(88, (listH - gap * (GRADES.length - 1)) / GRADES.length));
-      const contentH = GRADES.length * cardH + gap * (GRADES.length - 1);
-      const maxScroll = Math.max(0, contentH - listH);
-      if (gradeScrollY < 0) gradeScrollY = 0;
-      if (gradeScrollY > maxScroll) gradeScrollY = maxScroll;
+      applyScrollDelta('grade', dy);
     } else if (state === 'chapter') {
       if (Math.abs(p.y - chapterTouchStartY) > 8) chapterTouchMoved = true;
-      chapterScrollY -= dy;
-      const startY = Math.max(Math.round(H * 0.205), SUB_Y + 44);
-      const rowH = 72, gap = 16;
-      const listH = (CONTENT_BOTTOM - 24) - startY;
-      const contentH = SPELL_CHAPTERS.length * (rowH + gap);
-      const maxScroll = Math.max(0, contentH - listH);
-      if (chapterScrollY < 0) chapterScrollY = 0;
-      if (chapterScrollY > maxScroll) chapterScrollY = maxScroll;
+      applyScrollDelta('chapter', dy);
     } else if (state === 'wordList') {
-      wordListScrollY -= dy;
-      const listTop = Math.max(Math.round(H * 0.155), TITLE_Y + 36);
-      const listBottom = LIST_BOTTOM;
-      const listH = listBottom - listTop;
-      const rowH = 60, gap = 8;
-      const contentH = wordListItems.length * (rowH + gap);
-      const maxScroll = Math.max(0, contentH - listH);
-      if (wordListScrollY < 0) wordListScrollY = 0;
-      if (wordListScrollY > maxScroll) wordListScrollY = maxScroll;
+      applyScrollDelta('wordList', dy);
     } else if (state === 'lexicon') {
       if (lexAudioDl) return;                                     // 下载遮罩期间不滚动
       if (Math.abs(p.y - lexTouchStartY) > 6) lexStopTyping();   // 一拖动就收键盘，别挡视线
-      lexScrollY -= dy;
-      const listH = Math.max(0, lexListBottom - lexListTop);
-      const rowH = 62, gapp = 8;
-      const contentH = lexRows.length * (rowH + gapp);
-      const maxScroll = Math.max(0, contentH - listH);
-      if (lexScrollY < 0) lexScrollY = 0;
-      if (lexScrollY > maxScroll) lexScrollY = maxScroll;
+      applyScrollDelta('lexicon', dy);
     } else if (state === 'progress') {
-      progressScrollY -= dy;
-      const rowH = 52;
-      const listH = Math.max(0, progressListBottom - progressListTop);
-      const contentH = progress.getWrongWords().length * rowH;
-      const maxScroll = Math.max(0, contentH - listH);
-      if (progressScrollY < 0) progressScrollY = 0;
-      if (progressScrollY > maxScroll) progressScrollY = maxScroll;
+      applyScrollDelta('progress', dy);
     }
   }
   lastTouchY = p.y;
@@ -6962,6 +7457,13 @@ adapter.onTouchMove((e) => {
 
 function handleTouchEnd() {
   markDirty();   // 抬手后可能结算连线 / 进入下一页，静态页也要重绘一次
+  // 抬手带着速度就让它再滑一段（惯性）；轻点没有位移样本，v≈0 直接跳过
+  const vEnd = takeScrollVelocity();
+  if (lastScrollKind) {
+    startMomentum(lastScrollKind, vEnd);
+    lastScrollKind = '';
+  }
+  lexSentDragY = null;
   // 释义列表拖动结束（无论当前什么状态都清掉，避免残留）
   linkListDragging = false;
   linkListLastY = null;
@@ -7203,6 +7705,44 @@ raf(loop);
 if (typeof module !== 'undefined') {
   module.exports = {
     __debug: {
+      // 例句：数据规则、反向索引、弹框排版都由 tools/check_sentences.js 校验
+      sentenceOf: function (bookId, en) { return sentenceOf(bookId, en); },
+      sentenceCountFor: function (bookId, en) { return sentenceCountFor(bookId, en); },
+      sentList: function (en) {
+        return (sentIndex().get(String(en).toLowerCase()) || []).map(function (o) {
+          return {
+            bookId: o.bookId, head: o.head, sent: o.sent, from: o.from,
+            bookIdx: o.bookIdx, chapIdx: o.chapIdx, wordIdx: o.wordIdx
+          };
+        });
+      },
+      dialogSent: function (word) {
+        const r = dialogSentLayout(word);
+        return { text: r.text, fs: r.fs, lines: r.lines, cardW: r.cardW, gridW: r.gridW };
+      },
+      // 弹层「其他句子」块的排版参数，供 tools/check_sentences.js 校验出处与上下句的净空
+      lexOth: function () { return LEX_OTH; },
+      // 滚动惯性（供 tools/check_scroll.js 校验速度估算与衰减曲线）
+      scroll: {
+        damp: MOM_DAMP, min: MOM_MIN, start: MOM_START, maxV: MOM_MAX_V, sampleMs: MOM_SAMPLE_MS,
+        velocityOf: velocityOf,
+        apply: applyScrollDelta,   // 与触摸同一条入口，方向回归测试用
+        read: readScrollY,
+        decay: function (v, dt) { return v * Math.pow(MOM_DAMP, dt / 16); },
+        // 干跑一段惯性：只算「能滑多远 / 几帧停下」，与方向无关，传速度大小即可
+        simulate: function (v, maxScroll) {
+          let y = 0, frames = 0, cur = Math.abs(v);
+          const dt = 16;
+          while (cur >= MOM_MIN && frames < 400) {
+            const ny = Math.min(maxScroll, Math.max(0, y + cur * dt));
+            if (ny === y) break;                 // 撞边
+            y = ny;
+            cur = cur * Math.pow(MOM_DAMP, dt / 16);
+            frames += 1;
+          }
+          return { dist: Math.abs(y), frames: frames };
+        }
+      },
       startFlash: startFlash,
       startSightSpell: startSightSpell,
       // 字母点点：铺一屏并返回网格形态，供 tools/check_dot.js 校验密度与命中区

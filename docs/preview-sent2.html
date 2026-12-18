@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>例句落地预览</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1640px; padding: 26px 20px 30px;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f3efe8; color: #4a3520;
+  }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: #8a7256; margin-bottom: 18px; }
+  .row { display: flex; gap: 18px; align-items: flex-start; }
+  .col { width: 375px; }
+  .cap { font-size: 12.5px; color: #7a6042; margin: 0 0 7px 2px; }
+  .phone {
+    width: 375px; height: 812px; border-radius: 22px; overflow: hidden; position: relative;
+    background: linear-gradient(170deg, #fff7ee, #ffe9d2);
+    box-shadow: 0 6px 22px rgba(120,80,30,.16);
+  }
+  .safe { position: absolute; top: 0; left: 0; right: 0; height: 44px; }
+
+  /* ---- 通用 ---- */
+  .back {
+    position: absolute; left: 14px; top: 58px; width: 52px; height: 40px; border-radius: 12px;
+    background: rgba(255,255,255,.82); border: 1.6px solid rgba(255,122,24,.45);
+    display: flex; align-items: center; justify-content: center; font-size: 20px; color: #c05a10;
+  }
+  .title { position: absolute; left: 0; right: 0; top: 96px; text-align: center; font-size: 22px; color: #5a2d00; }
+
+  /* ---- 词表 ---- */
+  .wl-list { position: absolute; left: 0; right: 0; top: 150px; bottom: 20px; overflow: hidden; }
+  .wl-row {
+    position: relative; margin: 0 16px 8px; height: 84px; border-radius: 14px;
+    background: rgba(255,255,255,.95); padding: 0 16px;
+  }
+  .wl-en { position: absolute; left: 16px; top: 7px; line-height: 1; font-size: 24px; color: #2e7d32; letter-spacing: .3px; }
+  .wl-en i { font-style: normal; margin-left: 1.5px; }
+  .wl-cn { position: absolute; left: 16px; top: 38px; line-height: 1; font-size: 18px; color: #8a5a2b; }
+  .wl-sent { position: absolute; left: 16px; top: 61px; line-height: 1; width: 311px; font-size: 15px; color: #6b4a2a; white-space: nowrap; }
+  .wl-spk { position: absolute; right: 12px; top: 6px; display: flex; gap: 12px; }
+  .spk-btn {
+    width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.9);
+    border: 1.6px solid rgba(255,122,24,.55); color: #ff7a18;
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+  }
+  .spk-btn.abc { font-size: 10px; letter-spacing: .3px; }
+
+  /* ---- 词典 ---- */
+  .lx-search {
+    position: absolute; left: 16px; right: 16px; top: 140px; height: 44px; border-radius: 12px;
+    background: rgba(255,255,255,.98); border: 1.4px solid rgba(255,122,24,.35);
+    font-size: 15px; color: #b99274; display: flex; align-items: center; padding: 0 14px;
+  }
+  .lx-chips { position: absolute; left: 16px; right: 16px; top: 194px; height: 32px; display: flex; gap: 5px; }
+  .chip {
+    flex: 1; border-radius: 10px; background: rgba(255,255,255,.82);
+    border: 1.4px solid rgba(255,122,24,.45); color: #c05a10;
+    font-size: 11px; display: flex; align-items: center; justify-content: center;
+  }
+  .chip.on { background: #ff7a18; border-color: #ff7a18; color: #fff; }
+  .chip.wide { flex: 2; }
+  .lx-list { position: absolute; left: 0; right: 0; top: 240px; bottom: 20px; overflow: hidden; }
+  .lx-row {
+    position: relative; margin: 0 16px 8px; height: 86px; border-radius: 14px;
+    background: rgba(255,255,255,.95);
+  }
+  .lx-en { position: absolute; left: 30px; top: 14px; font-size: 21px; color: #2e7d32; }
+  .lx-cn { position: absolute; left: 30px; top: 39px; font-size: 15px; color: #8a5a2b; }
+  .lx-from {
+    position: absolute; left: 30px; top: 63px; width: 235px; font-size: 12px; color: #b99274;
+    white-space: nowrap; overflow: hidden;
+  }
+  .lx-right { position: absolute; right: 12px; top: 10px; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .lx-right .spk-btn { width: 30px; height: 30px; font-size: 14px; }
+  .pill {
+    width: 76px; height: 28px; border-radius: 14px; background: rgba(255,255,255,.98);
+    border: 1.6px solid #ff7a18; color: #ff7a18; font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pill.off { border-color: rgba(138,90,43,.22); color: rgba(138,90,43,.45); background: rgba(255,255,255,.82); }
+
+  /* ---- 弹层 ---- */
+  .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  .sheet {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 112px;
+    width: min(340px, 339px); height: min(520px, 584px); border-radius: 22px;
+    background: rgba(255,255,255,.98); overflow: hidden;
+  }
+  .sh-head { position: relative; height: 66px; padding: 24px 20px 0; }
+  .sh-en { font-size: 26px; color: #2e7d32; }
+  .sh-cn { font-size: 15px; color: #8a5a2b; margin-left: 10px; }
+  .sh-x {
+    position: absolute; right: 12px; top: 12px; width: 38px; height: 38px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sh-x::before {
+    content: ''; width: 30px; height: 30px; border-radius: 50%;
+    border: 1.6px solid rgba(138,90,43,.4); position: absolute;
+  }
+  .sh-x span { font-size: 17px; color: #8a7256; line-height: 1; }
+  .sh-body { padding: 0 20px; }
+  .sh-label { font-size: 12px; color: rgba(138,90,43,.62); margin: 0 0 6px; }
+  .sh-own { font-size: 18px; color: #5a2d00; line-height: 26px; margin-bottom: 18px; }
+  .sh-item { font-size: 15px; color: #6b4a2a; line-height: 22px; margin-bottom: 14px; }
+  .sh-from { display: block; font-size: 11px; color: #b99274; margin-top: 3px; }
+
+  /* ---- 弹框 ---- */
+  .dlg {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 238px;
+    width: 325px; border-radius: 24px; background: #fff; padding: 22px 0 18px;
+  }
+  .dlg-title { text-align: center; font-size: 30px; color: #2e7d32; }
+  .staff { position: relative; margin: 30px 22px 0; height: 78px; }
+  .staff .line { position: absolute; left: 0; right: 0; height: 1.6px; background: rgba(90,45,0,.28); }
+  .staff .l1 { top: 16px; } .staff .l2 { top: 34px; } .staff .l3 { top: 52px; } .staff .l4 { top: 70px; bottom: 0; }
+  .staff .word {
+    position: absolute; left: 0; right: 0; bottom: 4px; text-align: center;
+    font-size: 40px; color: #5a2d00; letter-spacing: 2px;
+  }
+  .dlg-cn { text-align: center; font-size: 24px; color: #8a5a2b; margin-top: 30px; }
+  .dlg-sent { text-align: center; font-size: 20px; color: #6b4a2a; line-height: 26px; margin-top: 20px; }
+  .dlg-btns { display: flex; gap: 14px; margin: 22px 40px 0; }
+  .btn { flex: 1; height: 64px; border-radius: 18px; font-size: 28px; display: flex; align-items: center; justify-content: center; }
+  .btn.ghost { background: #fff; border: 2px solid #ff7a18; color: #ff7a18; }
+  .btn.primary { background: #ff7a18; color: #fff; }
+
+  .note {
+    width: 375px; margin-top: 10px; font-size: 12px; line-height: 19px; color: #6b563c;
+    background: #fff; border-radius: 10px; padding: 12px 14px; border-left: 3px solid #ff7a18;
+  }
+  .note b { color: #b3460a; }
+</style>
+</head>
+<body>
+  <h1>例句落到界面上：四处位置</h1>
+  <div class="sub">三上 Unit 1 的 39 条真实数据 · 375×812 · 词表三排 / 词典三排+药丸 / 用法弹层 / 弹框两排</div>
+
+  <div class="row">
+
+    <!-- 1 词表 -->
+    <div class="col">
+      <div class="cap">① 词表：喇叭上靠，第三行整行给例句</div>
+      <div class="phone">
+        <div class="back">‹</div>
+        <div class="title">Unit 1 · Greetings · 全部单词</div>
+        <div class="wl-list">
+          <div class="wl-row">
+            <div class="wl-en">children</div>
+            <div class="wl-cn">儿童</div>
+            <div class="wl-sent">The children play in the classroom.</div>
+            <div class="wl-spk"><div class="spk-btn">🔈</div><div class="spk-btn abc">abc</div></div>
+          </div>
+          <div class="wl-row">
+            <div class="wl-en">birthday</div>
+            <div class="wl-cn">生日</div>
+            <div class="wl-sent">Come and play with me on my birthday.</div>
+            <div class="wl-spk"><div class="spk-btn">🔈</div><div class="spk-btn abc">abc</div></div>
+          </div>
+          <div class="wl-row">
+            <div class="wl-en">clever</div>
+            <div class="wl-cn">聪明的</div>
+            <div class="wl-sent">You are clever and your picture is good.</div>
+            <div class="wl-spk"><div class="spk-btn">🔈</div><div class="spk-btn abc">abc</div></div>
+          </div>
+          <div class="wl-row">
+            <div class="wl-en">goodbye</div>
+            <div class="wl-cn">再见</div>
+            <div class="wl-sent">Goodbye and see you tomorrow.</div>
+            <div class="wl-spk"><div class="spk-btn">🔈</div><div class="spk-btn abc">abc</div></div>
+          </div>
+          <div class="wl-row">
+            <div class="wl-en">bird</div>
+            <div class="wl-cn">鸟</div>
+            <div class="wl-sent">The bird can sing and play.</div>
+            <div class="wl-spk"><div class="spk-btn">🔈</div><div class="spk-btn abc">abc</div></div>
+          </div>
+          <div class="wl-row">
+            <div class="wl-en">afternoon</div>
+            <div class="wl-cn">下午</div>
+            <div class="wl-sent">Read this book in the afternoon, please.</div>
+            <div class="wl-spk"><div class="spk-btn">🔈</div><div class="spk-btn abc">abc</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">行高 <b>84</b>（原 60），一屏 6.3 条。三行基线 19 / 47 / 69，字高 24 / 18 / 15，间隙各约 7px，比原来「单词—中文只剩 1px」均匀。句子 15px 满行 311px，数据限长 40 字符，39 条全一行。</div>
+    </div>
+
+    <!-- 2 词典 -->
+    <div class="col">
+      <div class="cap">② 词典：三排不变，行尾多了「例句 N」</div>
+      <div class="phone">
+        <div class="back">‹</div>
+        <div class="title">查词典</div>
+        <div class="lx-search">搜索单词或中文</div>
+        <div class="lx-chips">
+          <div class="chip wide on">全部章节</div>
+          <div class="chip">三上</div><div class="chip">三下</div><div class="chip">四上</div>
+          <div class="chip">四下</div><div class="chip">五上</div><div class="chip">六上</div>
+        </div>
+        <div class="lx-list">
+          <div class="lx-row">
+            <div class="lx-en">bird</div>
+            <div class="lx-cn">鸟</div>
+            <div class="lx-from">三年级上册 · Unit 1 · Greetings</div>
+            <div class="lx-right"><div class="spk-btn">🔈</div><div class="pill">例句 4</div></div>
+          </div>
+          <div class="lx-row">
+            <div class="lx-en">birthday</div>
+            <div class="lx-cn">生日</div>
+            <div class="lx-from">三年级上册 · Unit 1 · Greetings</div>
+            <div class="lx-right"><div class="spk-btn">🔈</div><div class="pill">例句 1</div></div>
+          </div>
+          <div class="lx-row">
+            <div class="lx-en">book</div>
+            <div class="lx-cn">书</div>
+            <div class="lx-from">三年级上册 · Unit 1 · Greetings</div>
+            <div class="lx-right"><div class="spk-btn">🔈</div><div class="pill">例句 9</div></div>
+          </div>
+          <div class="lx-row">
+            <div class="lx-en">colour</div>
+            <div class="lx-cn">涂色</div>
+            <div class="lx-from">三年级上册 · Unit 1 · Greetings</div>
+            <div class="lx-right"><div class="spk-btn">🔈</div><div class="pill">例句 2</div></div>
+          </div>
+          <div class="lx-row">
+            <div class="lx-en">cat</div>
+            <div class="lx-cn">猫</div>
+            <div class="lx-from">三年级上册 · Unit 2 · Colours</div>
+            <div class="lx-right"><div class="spk-btn">🔈</div><div class="pill off">例句 —</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">药丸上的数字就是「一共在几句里出现」，<b>bird 4 句</b>（自己 + draw / look / colour），<b>my 13 句</b>。还没写例句的词画灰态「例句 —」，点了没反应。</div>
+    </div>
+
+    <!-- 3 弹层 -->
+    <div class="col">
+      <div class="cap">③ 点「例句 4」→ 用法弹层（可滚动）</div>
+      <div class="phone">
+        <div class="back">‹</div>
+        <div class="title">查词典</div>
+        <div class="lx-search">搜索单词或中文</div>
+        <div class="lx-chips">
+          <div class="chip wide on">全部章节</div>
+          <div class="chip">三上</div><div class="chip">三下</div><div class="chip">四上</div>
+          <div class="chip">四下</div><div class="chip">五上</div><div class="chip">六上</div>
+        </div>
+        <div class="lx-list">
+          <div class="lx-row">
+            <div class="lx-en">bird</div>
+            <div class="lx-cn">鸟</div>
+            <div class="lx-from">三年级上册 · Unit 1 · Greetings</div>
+            <div class="lx-right"><div class="spk-btn">🔈</div><div class="pill">例句 4</div></div>
+          </div>
+        </div>
+        <div class="mask"></div>
+        <div class="sheet">
+          <div class="sh-head">
+            <span class="sh-en">bird</span><span class="sh-cn">鸟</span>
+            <div class="sh-x"><span>✕</span></div>
+          </div>
+          <div class="sh-body">
+            <div class="sh-label">这个词的例句</div>
+            <div class="sh-own">The bird can sing and play.</div>
+            <div class="sh-label">其他句子里用到它 · 3 条</div>
+            <div class="sh-item">I can draw a bird with my pen.<span class="sh-from">三年级上册 · draw</span></div>
+            <div class="sh-item">Look at the bird on the wall.<span class="sh-from">三年级上册 · look</span></div>
+            <div class="sh-item">Colour the bird red and blue.<span class="sh-from">三年级上册 · colour</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">「其他句子里用到它」是反向索引查出来的：bird 不只在自己那句里出现，draw / look / colour 的句子里也有它。<b>my</b> 会列出 12 条，弹层内可滚。</div>
+    </div>
+
+    <!-- 4 弹框 -->
+    <div class="col">
+      <div class="cap">④ 拼对弹框：词 → 中文 → 例句</div>
+      <div class="phone">
+        <div class="mask"></div>
+        <div class="dlg" style="top:208px">
+          <div class="dlg-title">拼对啦！</div>
+          <div class="staff">
+            <div class="line l1"></div><div class="line l2"></div><div class="line l3"></div><div class="line l4"></div>
+            <div class="word">children</div>
+          </div>
+          <div class="dlg-cn">儿童</div>
+          <div class="dlg-sent">The children play in the<br>classroom.</div>
+          <div class="dlg-btns"><div class="btn ghost">听发音</div><div class="btn primary">下一个</div></div>
+        </div>
+      </div>
+      <div class="note">卡片 336 → <b>392</b>（两行）或 364（一行）。四线格基线在第三条线上，goodbye 的 g / y 还要往下走一截，中文从 194 下移到 <b>208</b>，净空 <b>45px</b>，不再压字。</div>
+    </div>
+
+  </div>
+</body>
+</html>
+
+
+
+

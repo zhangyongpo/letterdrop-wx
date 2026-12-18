@@ -1,0 +1,115 @@
+<!doctype html><meta charset="utf-8"><title>滚动惯性</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f7f8fa;font-family:-apple-system,"PingFang SC",sans-serif;color:#23262b;padding:26px 28px 34px;width:1290px}
+h1{font-size:21px;font-weight:600;letter-spacing:.2px}
+.sub{font-size:13px;color:#7b8290;margin:6px 0 20px}
+.wrap{display:flex;gap:22px;align-items:flex-start}
+.card{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(16,24,40,.07);padding:16px 18px}
+h2{font-size:14px;font-weight:600;margin-bottom:4px}
+.hint{font-size:11.5px;color:#8b929f;margin-bottom:10px;line-height:1.5}
+table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #eef0f3}
+th{color:#8b929f;font-weight:500;text-align:right;background:#fafbfc}
+td:first-child,th:first-child{text-align:left}
+tr.hi td{background:#fff8f1}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:#eef1f5;color:#6b7280;margin-left:6px}
+.tag.no{background:#fdeceb;color:#c0392b}
+.tag.ok{background:#e8f6ec;color:#23803d}
+.phone{width:250px;height:430px;border-radius:22px;background:#fff;border:1px solid #e6e8ec;overflow:hidden;position:relative;user-select:none;cursor:grab}
+.phone:active{cursor:grabbing}
+.pill{position:absolute;right:7px;width:4px;border-radius:2px;background:#d8dce3}
+.pill i{position:absolute;width:4px;border-radius:2px;background:#f0824d;display:block}
+.item{position:absolute;left:0;right:0;height:58px;padding:0 61px 0 16px;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid #f0f2f5}
+.item b{font-size:15px;font-weight:600;letter-spacing:.3px}
+.item small{font-size:11px;color:#9aa1ad;margin-top:2px}
+.ov{position:absolute;left:0;right:0;bottom:0;height:74px;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 58%);pointer-events:none}
+.top{position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f0824d,#f6a97d);z-index:3}
+.stat{font-size:11.5px;color:#7b8290;margin-top:8px;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:14px;font-size:11px;color:#7b8290;margin-top:8px}
+.legend i{display:inline-block;width:16px;height:2px;vertical-align:3px;margin-right:5px}
+</style>
+<h1>滚动惯性 · 8 处列表统一</h1>
+<div class="sub">参数取自 game.js（damp 0.94 / 启动阈值 0.18 px·ms⁻¹ / 上限 3.2）—— 右侧两个手机可直接拖拽对比手感</div>
+<div class="wrap">
+
+  <div class="card">
+    <h2>改前：抬手即停</h2>
+    <div class="hint">touchmove 里直接 <code>scrollY -= dy</code>，一抬手画面就不动，没有速度采样。</div>
+    <div class="phone" id="pa"><div class="top"></div><div class="ov"></div></div>
+    <div class="stat" id="sa">顶端</div>
+  </div>
+
+  <div class="card">
+    <h2>改后：抬手继续滑</h2>
+    <div class="hint">最近 90 ms 采样 → 抬手按速度甩出去，指数衰减到 0.03 停下，撞边立刻停。</div>
+    <div class="phone" id="pb"><div class="top"></div><div class="ov"></div></div>
+    <div class="stat" id="sb">顶端</div>
+  </div>
+
+  <div class="card" style="flex:1">
+    <h2>位移-时间曲线</h2>
+    <div class="hint">横轴 0–1.4 s，纵轴累计滑行距离（px）。手速越大滑得越远，但都收敛在 1 秒内。</div>
+    <canvas id="cv" width="628" height="212"></canvas>
+    <div class="legend"><span><i style="background:#f0824d"></i>0.6 px/ms</span><span><i style="background:#4a90d9"></i>1.2 px/ms</span><span><i style="background:#7bb37a"></i>2 px/ms</span></div>
+    <h2 style="margin-top:16px">不同手速的滑行距离</h2>
+    <table>
+      <tr><th>抬手速度</th><th>滑行距离</th><th>帧数</th><th>上限 100px 时</th></tr>
+      <tr class="">
+        <td>0.3 px/ms <span class="tag ok">惯性</span></td>
+        <td>72 px</td><td>38</td><td>72 px</td></tr><tr class="">
+        <td>0.6 px/ms <span class="tag ok">惯性</span></td>
+        <td>152 px</td><td>49</td><td>100 px</td></tr><tr class="hi">
+        <td>1.2 px/ms <span class="tag ok">惯性</span></td>
+        <td>312 px</td><td>60</td><td>100 px</td></tr><tr class="">
+        <td>2.0 px/ms <span class="tag ok">惯性</span></td>
+        <td>525 px</td><td>68</td><td>100 px</td></tr><tr class="">
+        <td>3.2 px/ms <span class="tag ok">惯性</span></td>
+        <td>846 px</td><td>76</td><td>100 px</td></tr>
+    </table>
+    <div class="hint" style="margin:10px 0 0">阈值 0.18：轻点或极慢的拖拽（&lt; 0.18 px/ms）不会自己滑，避免「松手后乱跑」。</div>
+  </div>
+</div>
+<script>
+const DAMP=0.94, MIN=0.03, START=0.18;
+const words=[['apple','苹果 · 三上 U1'],['bird','鸟 · 三上 U1'],['book','书 · 三上 U4'],['butterfly','蝴蝶 · 三下 U2'],['cat','猫 · 三上 U3'],['children','孩子们 · 三上 U3'],['class','班级 · 三上 U1'],['draw','画 · 三上 U1'],['family','家庭 · 三上 U6'],['game','游戏 · 三下 U1'],['hello','你好 · 三上 U0'],['picture','图片 · 三上 U4'],['school','学校 · 三上 U4'],['today','今天 · 三上 U1'],['window','窗户 · 三上 U5']];
+function build(el,stat,mom){
+  let y=0, maxScroll=0; const H=430;
+  const items=words.concat(words).map((w,i)=>{const d=document.createElement('div');d.className='item';d.innerHTML='<b>'+w[0]+'</b><small>'+w[1]+'</small>';el.appendChild(d);return d;});
+  const pill=document.createElement('div');pill.className='pill';el.appendChild(pill);
+  const thumb=document.createElement('i');pill.appendChild(thumb);
+  maxScroll=items.length*58-H;
+  let dragging=false,startY=0,startScroll=0,samples=[],v=0,raf=0;
+  function render(){
+    items.forEach((d,i)=>{const top=i*58-y;d.style.top=top+'px';d.style.opacity=(top>-58&&top<H)?1:0;});
+    const ph=Math.max(24,H*H/(items.length*58));
+    pill.style.height=ph+'px';pill.style.top=(6+(H-12-ph)*(y/Math.max(1,maxScroll)))+'px';
+    thumb.style.height=Math.max(18,ph*0.45)+'px';
+    stat.textContent = y<=0.5?'顶端':(y>=maxScroll-0.5?'底部':Math.round(y)+' / '+Math.round(maxScroll)+' px');
+  }
+  function tick(){ if(Math.abs(v)<MIN){v=0;} else { const ny=Math.min(maxScroll,Math.max(0,y+v*16)); if(ny===y){v=0;} else {y=ny;} v*=DAMP; render(); if(v) raf=requestAnimationFrame(tick); } }
+  el.addEventListener('mousedown',e=>{dragging=true;startY=e.clientY;startScroll=y;samples=[{t:performance.now(),y:e.clientY}];v=0;cancelAnimationFrame(raf);});
+  window.addEventListener('mousemove',e=>{ if(!dragging)return; const dy=e.clientY-startY; y=Math.min(maxScroll,Math.max(0,startScroll-dy)); samples.push({t:performance.now(),y:e.clientY}); if(samples.length>8)samples.shift(); render(); });
+  window.addEventListener('mouseup',()=>{ if(!dragging)return; dragging=false; if(!mom) return;
+    if(samples.length>=2){const a=samples[0],b=samples[samples.length-1];const dt=b.t-a.t; let vv=dt>0?(a.y-b.y)/dt:0; vv=Math.max(-3.2,Math.min(3.2,vv)); v=Math.abs(vv)>=START?(y<=0&&vv>0)||(y>=maxScroll&&vv<0)?0:vv:0; } else v=0;
+    if(v) raf=requestAnimationFrame(tick); });
+  render(); return {render};
+}
+build(document.getElementById('pa'),document.getElementById('sa'),false);
+build(document.getElementById('pb'),document.getElementById('sb'),true);
+
+// 曲线
+const ctx=document.getElementById('cv').getContext('2d');
+const W=628,H=212,padL=44,padB=26;
+ctx.font='11px -apple-system,sans-serif';ctx.fillStyle='#8b929f';ctx.textAlign='right';
+const MAXD=340;
+for(let g=0;g<=4;g++){const val=MAXD/4*g;const yy=H-padB-(H-padB-10)*(val/MAXD);ctx.fillStyle='#8b929f';ctx.fillText(Math.round(val),padL-8,yy+4);ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(W,yy);ctx.stroke();}
+ctx.textAlign='center';[0,0.35,0.7,1.05,1.4].forEach(t=>{const xx=padL+(W-padL-8)*(t/1.4);ctx.fillStyle='#8b929f';ctx.fillText(t.toFixed(2)+'s',xx,H-8);});
+[[0.6,'#f0824d'],[1.2,'#4a90d9'],[2.0,'#7bb37a']].forEach(([v0,col])=>{
+  ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=2;let y=0,v=v0,t=0,first=true;
+  while(t<=1400){const xx=padL+(W-padL-8)*(t/1400);const yy=H-padB-(H-padB-10)*Math.min(1,y/MAXD);
+    if(first){ctx.moveTo(xx,yy);first=false;}else ctx.lineTo(xx,yy);
+    y+=v*16;v*=DAMP;t+=16;}
+  ctx.stroke();
+});
+</script>

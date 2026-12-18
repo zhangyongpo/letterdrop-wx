@@ -27,6 +27,14 @@ test('返回键全部避开刘海（14 + SAFE_TOP）', () => {
 
 test('内容页标题/副标不再写死 H * 0.0x', () => {
   const allow = ['字母拼拼', 'Join In 英语 · 三~六年级'];
+  // 首页封面（drawNav 整个函数体）允许写死纵坐标。按函数范围判定而不是行号：
+  // 原来写死 1700–2200，game.js 前面加几十行，首页就被推出白名单，检查会假报警。
+  const navStart = lines.findIndex((l) => /^function drawNav\(/.test(l));
+  let navEnd = -1;
+  if (navStart >= 0) {
+    navEnd = lines.findIndex((l, k) => k > navStart && /^function [A-Za-z_]/.test(l));
+    if (navEnd < 0) navEnd = lines.length;
+  }
   const bad = [];
   lines.forEach((l, i) => {
     if (!/ctx\.fillText\(/.test(l)) return;
@@ -34,7 +42,8 @@ test('内容页标题/副标不再写死 H * 0.0x', () => {
     if (!m) return;
     const v = parseFloat('0.' + m[1]);
     if (v >= 0.2) return;                       // 内容块 / 居中状态页（0.24 以上）不管
-    if (i + 1 > 1700 && i + 1 < 2200) return;     // drawNav 首页封面（含副标）
+    if (navStart >= 0 && i >= navStart && i < navEnd) return;   // 首页封面（含副标）
+    if (allow.some((a) => l.indexOf(a) >= 0)) return;           // 点选页大标题，字号已按屏宽收
     bad.push((i + 1) + ': ' + l.trim());
   });
   if (bad.length) throw new Error('仍有写死纵坐标：\n    ' + bad.join('\n    '));

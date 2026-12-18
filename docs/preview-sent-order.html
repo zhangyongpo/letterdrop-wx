@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>例句出处与排序 · 统一后</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 860px; padding: 26px 20px 30px;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f3efe8; color: #4a3520;
+  }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: #8a7256; margin-bottom: 18px; }
+  .row { display: flex; gap: 18px; align-items: flex-start; }
+  .col { width: 375px; }
+  .cap { font-size: 12.5px; color: #7a6042; margin: 0 0 7px 2px; }
+  .phone {
+    width: 375px; height: 812px; border-radius: 22px; overflow: hidden; position: relative;
+    background: linear-gradient(170deg, #fff7ee, #ffe9d2);
+    box-shadow: 0 6px 22px rgba(120,80,30,.16);
+  }
+  .title { position: absolute; left: 0; right: 0; top: 96px; text-align: center; font-size: 22px; color: #5a2d00; }
+  .lx-list { position: absolute; left: 0; right: 0; top: 240px; bottom: 20px; overflow: hidden; }
+  .lx-row {
+    position: relative; margin: 0 16px 8px; height: 86px; border-radius: 14px;
+    background: rgba(255,255,255,.95);
+  }
+  .lx-en { position: absolute; left: 30px; top: 14px; font-size: 21px; color: #2e7d32; }
+  .lx-cn { position: absolute; left: 30px; top: 39px; font-size: 15px; color: #8a5a2b; }
+  .lx-from {
+    position: absolute; left: 30px; top: 63px; width: 235px; font-size: 12px; color: #b99274;
+    white-space: nowrap; overflow: hidden;
+  }
+  .lx-right { position: absolute; right: 12px; top: 10px; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .spk-btn {
+    width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.9);
+    border: 1.6px solid rgba(255,122,24,.55); color: #ff7a18;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+  .pill {
+    width: 76px; height: 28px; border-radius: 14px; background: rgba(255,255,255,.98);
+    border: 1.6px solid #ff7a18; color: #ff7a18; font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  .sheet {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 112px;
+    width: 339px; height: 584px; border-radius: 22px;
+    background: rgba(255,255,255,.98); overflow: hidden;
+  }
+  .sh-head { position: relative; height: 66px; padding: 24px 20px 0; }
+  .sh-en { font-size: 26px; color: #2e7d32; }
+  .sh-cn { font-size: 15px; color: #8a5a2b; margin-left: 10px; }
+  .sh-x {
+    position: absolute; right: 12px; top: 12px; width: 38px; height: 38px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sh-x::before {
+    content: ''; width: 30px; height: 30px; border-radius: 50%;
+    border: 1.6px solid rgba(138,90,43,.4); position: absolute;
+  }
+  .sh-x span { font-size: 17px; color: #8a7256; line-height: 1; }
+  .sh-body { padding: 0 20px; }
+  .sh-label { font-size: 12px; color: rgba(138,90,43,.62); margin: 0 0 6px; }
+  .sh-own { font-size: 18px; color: #5a2d00; line-height: 26px; margin-bottom: 18px; }
+  .sh-item { font-size: 15px; color: #6b4a2a; line-height: 22px; margin-bottom: 12px; }
+  .sh-from { display: block; font-size: 11px; color: #b99274; margin-top: 3px; }
+  .note {
+    width: 375px; margin-top: 10px; font-size: 12px; line-height: 19px; color: #6b563c;
+    background: #fff; border-radius: 10px; padding: 12px 14px; border-left: 3px solid #ff7a18;
+  }
+  .note b { color: #b3460a; }
+</style>
+</head>
+<body>
+<h1>例句出处与排序 · 统一后</h1>
+<div class="sub">左边词典行 / 右边弹层，两处出处同一套写法（shortGrade + chapterLabelEn）；弹层按「册次 → 章节 → 词表序」显式排</div>
+<div class="row">
+  <div class="col">
+    <div class="cap">词典 · 第三行出处</div>
+    <div class="phone">
+      <div class="title">词典</div>
+      <div class="lx-list">
+      <div class="lx-row">
+        <div class="lx-en">family</div>
+        <div class="lx-cn">家，家庭</div>
+        <div class="lx-from">三上 · Unit 6 Family</div>
+        <div class="lx-right"><div class="spk-btn">▶</div><div class="pill">例句 4</div></div>
+      </div>
+      <div class="lx-row">
+        <div class="lx-en">job</div>
+        <div class="lx-cn">工作，任务</div>
+        <div class="lx-from">三上 · Unit 6 Family</div>
+        <div class="lx-right"><div class="spk-btn">▶</div><div class="pill">例句 2</div></div>
+      </div>
+      <div class="lx-row">
+        <div class="lx-en">brother</div>
+        <div class="lx-cn">哥哥；弟弟</div>
+        <div class="lx-from">三上 · Unit 6 Family</div>
+        <div class="lx-right"><div class="spk-btn">▶</div><div class="pill">例句 2</div></div>
+      </div>
+      <div class="lx-row">
+        <div class="lx-en">sister</div>
+        <div class="lx-cn">姐姐；妹妹</div>
+        <div class="lx-from">三上 · Unit 6 Family</div>
+        <div class="lx-right"><div class="spk-btn">▶</div><div class="pill">例句 6</div></div>
+      </div>
+      <div class="lx-row">
+        <div class="lx-en">uncle</div>
+        <div class="lx-cn">叔叔；舅舅</div>
+        <div class="lx-from">三上 · Unit 6 Family</div>
+        <div class="lx-right"><div class="spk-btn">▶</div><div class="pill">例句 1</div></div>
+      </div>
+      </div>
+    </div>
+    <div class="note">药丸数字仍是<b>全册共现句数</b>，与排序无关。</div>
+  </div>
+  <div class="col">
+    <div class="cap">弹层 · my（章节目录顺序，低年级在前）</div>
+    <div class="phone">
+      <div class="mask"></div>
+      <div class="sheet">
+        <div class="sh-head">
+          <span class="sh-en">my</span><span class="sh-cn">我的</span>
+          <div class="sh-x"><span>×</span></div>
+        </div>
+        <div class="sh-body">
+          <p class="sh-label">这个词的例句</p>
+          <div class="sh-own">My mum can read my book.</div>
+          <p class="sh-label">其他句子里用到它 · 68 条</p>
+        <div class="sh-item">The bird is in my picture.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">Come to my class today.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">I can draw a bird with my pen.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">Guess what is in my schoolbag.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">I can write my name with my pen.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">I can play with my brother and sister.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">Hello, come in and look at my picture.<span class="sh-from">三上 · Welcome</span></div>
+        <div class="sh-item">I love my school and my classroom.<span class="sh-from">三上 · Unit 1 Greetings</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">出处从 Welcome → Unit 1 → … → Unit 6 <b>严格递增</b>，不再取决于 data/sentences.js 的书写顺序。</div>
+  </div>
+</div>
+</body>
+</html>

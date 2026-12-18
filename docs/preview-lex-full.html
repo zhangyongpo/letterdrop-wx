@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>例句弹层全量</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f5f6f8;font-family:-apple-system,"PingFang SC",sans-serif;color:#23262b;padding:26px 30px;width:1040px}
+h1{font-size:21px;font-weight:600}
+.sub{font-size:13px;color:#7b8290;margin:6px 0 18px}
+.wrap{display:flex;gap:26px}
+.phone{width:352px;background:#3a3a3a;border-radius:18px;padding:14px}
+.panel{background:#fff;border-radius:16px;padding:16px 18px 0;height:600px;overflow:hidden;position:relative}
+.pttl{display:flex;align-items:baseline;gap:10px}
+.pttl b{font-size:23px;letter-spacing:.4px;color:#2e7d32}
+.pcn{font-size:13px;color:#8a5a2b}
+.plabel{font-size:11.5px;color:#b08b62;margin:13px 0 6px}
+.own{font-size:15px;color:#5a2d00;line-height:1.5}
+.oth{font-size:14px;color:#6b4a2a;line-height:1.3;margin:9px 0 0}
+.from{display:block;font-size:10.5px;color:#b99274;margin-top:2px}
+.fade{position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+.fade.up{top:96px;bottom:auto;height:44px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+.bar{position:absolute;right:7px;width:3px;border-radius:2px;background:rgba(160,106,51,.28)}
+.bar.top{top:112px;height:22px}
+.bar.bottom{bottom:10px;height:22px}
+.cap{font-size:12px;color:#6b7280;margin-top:9px;text-align:center}
+.note{margin-top:20px;background:#fff;border-radius:12px;padding:14px 16px;font-size:12.5px;color:#5b616b;line-height:1.9;box-shadow:0 1px 3px rgba(16,24,40,.05)}
+.note b{color:#23262b}
+</style>
+<h1>例句弹层：全量铺开，去掉截断</h1>
+<div class="sub">以共现最多的 <b>my</b> 为例（292 条），滚到最底就是最后一条，没有「还有 N 条」</div>
+<div class="wrap">
+  <div><div class="phone"><div class="panel"><div class="pttl"><b>my</b><span class="pcn">我的</span></div>
+    <div class="plabel">这个词的例句</div><div class="own">My mum can read my book.</div>
+    <div class="plabel">其他句子里用到它 · 292 条</div><div class="oth">The bird is in my picture.<span class="from">三上 · Welcome</span></div><div class="oth">Come to my class today.<span class="from">三上 · Welcome</span></div><div class="oth">I can draw a bird with my pen.<span class="from">三上 · Welcome</span></div><div class="oth">Guess what is in my schoolbag.<span class="from">三上 · Welcome</span></div><div class="oth">I can write my name with my pen.<span class="from">三上 · Welcome</span></div><div class="oth">I can play with my brother and sister.<span class="from">三上 · Welcome</span></div><div class="oth">Hello, come in and look at my picture.<span class="from">三上 · Welcome</span></div><div class="oth">I love my school and my classroom.<span class="from">三上 · Unit 1 · Greetings</span></div><div class="fade"></div><div class="bar top"></div></div></div><div class="cap">打开时：自己的例句在上，下面从三上 Welcome 起</div></div>
+  <div><div class="phone"><div class="panel"><div class="pttl"><b>my</b><span class="pcn">我的</span></div>
+    <div class="plabel">这个词的例句</div><div class="own">My mum can read my book.</div>
+    <div class="plabel">其他句子里用到它 · 292 条</div><div class="fade up"></div><div class="oth">My garden is big and green.<span class="from">六上 · Unit 4 · Time flies!</span></div><div class="oth">My heart is happy today.<span class="from">六上 · Unit 5 · Powerful earth</span></div><div class="oth">My helper can help my mum.<span class="from">六上 · Unit 5 · Powerful earth</span></div><div class="oth">Do not shout in my class.<span class="from">六上 · Unit 5 · Powerful earth</span></div><div class="oth">My mum can receive this letter.<span class="from">六上 · Unit 6 · Winter fun</span></div><div class="oth">My second day here is fun.<span class="from">六上 · Unit 6 · Winter fun</span></div><div class="oth">This bowl is for my soup.<span class="from">六上 · Unit 6 · Winter fun</span></div><div class="oth">My letter is in the mail.<span class="from">六上 · Unit 6 · Winter fun</span></div><div class="bar bottom"></div></div></div><div class="cap">滚到底：最后一条是六上的句子，底边就是列表末尾</div></div>
+</div>
+<div class="note">
+  <b>为什么全量也不卡</b>：排版只在打开时做一次（<code>layoutKey</code> 命中就复用 <code>p._laid</code>）；绘制按可见区裁，每帧真正 <code>fillText</code> 的只有一屏 8~9 条；滚动条长度 <code>listH²/内容高</code>，292 条时约 5px，有 24px 下限兜底。<br>
+  <b>去掉了什么</b>：<code>LEX_OTH_MAX = 40</code>、<code>p.more</code>、末尾那句「还有 N 条，换个词看更清楚」，以及 <code>layoutKey</code> 里的 <code>more</code> 字段。
+</div>
