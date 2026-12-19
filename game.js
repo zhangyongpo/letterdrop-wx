@@ -1140,6 +1140,7 @@ function endGame() {
     progress.recordGame(lastMode === 'dot' ? 'dot' : 'drop', score);
   }
   progress.flush();      // 结算页是最容易直接退出的地方，这局数据立刻落地
+  stopAllAudio();        // 结算页不接着念字母：本局的第二遍播报到此为止
   state = 'gameover';
 }
 
@@ -1420,7 +1421,7 @@ function judgeSpell() {
     }
     if (pos !== spellWrongPos) {
       spellWrongPos = pos;
-      announceLetter(spellWord[pos], 500); // 念出该位置应有的字母，作为听觉提示
+      announceLetter(spellWord[pos], 500, () => state === 'spell'); // 念出该位置应有的字母，作为听觉提示
     }
   } else {
     spellWrongPos = -1;  // 未满时不纠错，允许继续调整
@@ -1600,7 +1601,7 @@ function update(dt) {
     const firstRow = letters.filter((l) => l.row === 0);
     if (firstRow.length && firstRow.every((l) => l.y >= l.size)) {
       spokenThisGroup = true;
-      announceLetter(target, 600); // 第一遍自然结束后间隔 600ms 再播第二遍
+      announceLetter(target, 600, () => state === 'playing'); // 第一遍自然结束后间隔 600ms 再播第二遍
     }
   }
 
@@ -1753,7 +1754,7 @@ function dotNextTarget() {
   dotTarget = kinds[Math.floor(Math.random() * kinds.length)];
   dotTargetRemaining = present[dotTarget];
   dotActive = true;
-  announceLetter(dotTarget, 600);   // 第一遍自然结束后间隔 600ms 再播第二遍
+  announceLetter(dotTarget, 600, () => state === 'dotMode');   // 第一遍自然结束后间隔 600ms 再播第二遍
 }
 
 // 帧更新：单局总计时递减；整屏清空即成功，超时即失败
@@ -6313,7 +6314,7 @@ function dictTapTile(idx) {
       dictWrongRecorded = true;
       progress.recordWrong(currentGradeId, w.en, w.cn, 'dictation');
     }
-    if (pos !== dictWrongPos) { dictWrongPos = pos; announceLetter(target[pos], 500); }
+    if (pos !== dictWrongPos) { dictWrongPos = pos; announceLetter(target[pos], 500, () => state === 'dictation' && !dictQuizOpen); }
   } else {
     dictWrongPos = -1;
   }
@@ -7245,11 +7246,11 @@ function handleTouchStart(e) {
       if (hit(sp.rect, px, py)) { speakWord(sp.word); return; }
     }
   } else if (state === 'gameover') {
-    if (hit(backBtn, px, py)) { state = 'nav'; return; }
+    if (hit(backBtn, px, py)) { stopAllAudio(); state = 'nav'; return; }
     if (gameoverReviewBtn && hit(gameoverReviewBtn, px, py)) { startReviewWrong(); return; }
     if (hit(restartBtn, px, py)) { if (lastMode === 'dot') startDot(); else startGame(); }
   } else if (state === 'minpair') {
-    if (hit(mpBackBtn, px, py)) { state = 'nav'; navScrollY = 0; markDirty(); return; }
+    if (hit(mpBackBtn, px, py)) { stopAllAudio(); state = 'nav'; navScrollY = 0; markDirty(); return; }
     if (hit(mpReplayBtn, px, py)) { speakWord(mpAnswer, mpGrade); return; }
     if (mpNextBtn && hit(mpNextBtn, px, py)) { mpNext(); return; }
     for (const c of mpChoiceRects) {
@@ -7295,10 +7296,10 @@ function handleTouchStart(e) {
       return;
     }
   } else if (state === 'playing') {
-    if (hit(exitBtn, px, py)) { state = 'confirmExit'; return; } // 发起退出 -> 弹框确认
+    if (hit(exitBtn, px, py)) { stopAllAudio(); state = 'confirmExit'; return; } // 发起退出 -> 弹框确认（先静音，别让字母第二遍念在弹框上）
     onTapLetter(px, py);
   } else if (state === 'dotMode') {
-    if (hit(dotExitBtn, px, py)) { state = 'confirmExit'; return; } // 发起退出 -> 弹框确认
+    if (hit(dotExitBtn, px, py)) { stopAllAudio(); state = 'confirmExit'; return; } // 发起退出 -> 弹框确认（同上，先静音）
     onTapDot(px, py);
   } else if (state === 'confirmExit') {
     if (hit(exitConfirmBtn, px, py)) {
@@ -7330,7 +7331,7 @@ function handleTouchStart(e) {
     }
   } else if (state === 'spell') {
     // 返回：复习时按来源回（首页 / 错词本），普通拼写回模式页
-    if (hit(spellBackBtn, px, py)) { state = spellFromReview ? (reviewFrom === 'nav' ? 'nav' : 'progress') : 'spellMode'; return; }
+    if (hit(spellBackBtn, px, py)) { stopAllAudio(); state = spellFromReview ? (reviewFrom === 'nav' ? 'nav' : 'progress') : 'spellMode'; return; }
     if (spellSolved) {
       if (hit(spellDialogSpeakBtn, px, py)) { speakWord(spellWord); return; } // 答对弹框：再听一遍发音
       if (hit(spellNextBtn, px, py)) nextSpellWord(); // 答对弹框：下一个

@@ -85,13 +85,16 @@ function speakLetter(letter) {
 // 每遍使用独立的临时 InnerAudioContext，避免复用 stop/play 截断上一遍。
 // 代号 guard：期间若发生「切后台 / 点读别的词」（fallbackGen 变化），第二遍直接放弃，
 // 否则用户切走或已经点了新词，上一组字母还会再念一遍。
-function announceLetter(letter, gapMs) {
+// alive：可选的页面校验（如 () => state === 'playing'）。页面已经切走时连第一遍都不开、
+// 第二遍也不再续，避免「点别的菜单时突然读一个字母」——切页不一定会走到停音，这个守卫兜底。
+function announceLetter(letter, gapMs, alive) {
   const up = String(letter).toUpperCase();
   const gap = typeof gapMs === 'number' ? gapMs : 600;
   const gen = fallbackGen;
+  const stillHere = () => gen === fallbackGen && (!alive || alive());
   let played = 0;
   const playOne = () => {
-    if (gen !== fallbackGen) return;
+    if (!stillHere()) return;
     try {
       const c = createCtx(letterSrc(up), (res, ctx) => {
         try { ctx.destroy(); } catch (e) {}
