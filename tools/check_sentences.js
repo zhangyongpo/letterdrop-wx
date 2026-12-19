@@ -40,6 +40,23 @@ function vocabUpTo(bookId) {
   return set;
 }
 
+// 入门三章（三上 Welcome / Unit 1 / Unit 2）：孩子刚接触英语，句子允许 3 词起，
+// 换取「只用本章及之前学过的词」，不为凑长度硬塞后面单元的名词。
+const ENTRY_CHAPTERS = { g3: ['welcome', 'u1', 'u2'] };
+const HEAD_CH = {};
+for (const b of Object.keys(BOOKS)) {
+  (BOOKS[b].chapters || []).forEach((c) => {
+    (c.words || []).forEach((w) => {
+      const k = b + '|' + String(w.en).toLowerCase();
+      if (!HEAD_CH[k]) HEAD_CH[k] = c.id;
+    });
+  });
+}
+function minWords(bookId, head) {
+  const ch = HEAD_CH[bookId + '|' + String(head).toLowerCase()];
+  return (ENTRY_CHAPTERS[bookId] || []).indexOf(ch) >= 0 ? 3 : 4;
+}
+
 function tokens(s) {
   // 连字符保留在单词内部：「T-shirt」算一个 token，否则会被拆成 t / shirt，t 判超纲
   return String(s).toLowerCase().replace(/[^a-z'\- ]/g, ' ').split(/\s+/).filter(Boolean);
@@ -78,9 +95,10 @@ for (const bookId of Object.keys(SENT)) {
     const re = headRe(head);
     assert.ok(re.test(lower), where + '：句子里没有这个词 → ' + sent);
 
-    // 4–9 个词
+    // 4–9 个词（入门三章 3 词起）
     const tk = tokens(sent);
-    assert.ok(tk.length >= 4 && tk.length <= 9, where + '：词数 ' + tk.length + ' 不在 4–9 → ' + sent);
+    const lo = minWords(bookId, head);
+    assert.ok(tk.length >= lo && tk.length <= 9, where + '：词数 ' + tk.length + ' 不在 ' + lo + '–9 → ' + sent);
 
     // 单句：句末只能有一个标点，句中不能出现 . ! ?
     const body = sent.slice(0, -1);
@@ -161,12 +179,25 @@ global.wx = {
 const game = require(path.join(root, 'game.js'));
 const dbg = game.__debug;
 
-// bird 自己那句里有 bird，draw 的句子里也有 bird → 至少 2 条
-const birdList = dbg.sentList('bird');
-assert.ok(birdList.length >= 2, 'bird 应该同时出现在自己和 draw 的例句里，实际 ' + birdList.length + ' 条');
-assert.ok(birdList.some((o) => o.head === 'bird'), 'bird 自己那句应该在索引里');
-assert.ok(birdList.some((o) => o.head === 'draw'), 'draw 的句子应该能被 bird 反向命中');
-assert.strictEqual(dbg.sentenceCountFor('g3', 'bird'), birdList.length, '「例句 N」的数字要和索引条数一致');
+// 反向索引：一个词应该能被「别的词的例句」命中。
+// 示例换用动态找的一对（不再固定 bird/draw——入门章短句后 draw 的句子里没有 bird 了）。
+let revPair = null;
+outer:
+for (const b of Object.keys(SENT)) {
+  const heads = Object.keys(SENT[b]);
+  const lowered = heads.map((h) => h.toLowerCase());
+  for (const h1 of heads) {
+    const tks = new Set(tokens(SENT[b][h1]));
+    for (const h2 of lowered) {
+      if (h2 !== h1.toLowerCase() && tks.has(h2)) { revPair = [b, h1, h2]; break outer; }
+    }
+  }
+}
+assert.ok(revPair, '应该存在「A 的例句里用到 B」这种词，否则反向索引没法验');
+const revList = dbg.sentList(revPair[2]);
+assert.ok(revList.some((o) => String(o.head).toLowerCase() === revPair[1].toLowerCase()),
+  revPair[1] + ' 的句子应该能被 ' + revPair[2] + ' 反向命中');
+assert.strictEqual(dbg.sentenceCountFor(revPair[0], revPair[2]), revList.length, '「例句 N」的数字要和索引条数一致');
 
 // 弹层顺序：低年级在前 → 章节在前 → 册内词表顺序。
 // 三级键都要排，不能靠 sentences.js 的书写顺序——那里按字母序重排过一次就会静默变序。
@@ -186,10 +217,13 @@ const bookOrder = Object.keys(BOOKS);
 
 // 弹层出处和词典第三行用同一套写法（都走 shortGrade + chapterLabelEn）：三上 · Unit 1 Greetings
 // 例句已覆盖多册，出处要跟着词所属的册走（三下 / 四上 …），不能统一写成三上
-birdList.forEach((o) => {
-  assert.ok(/^[三四五六][上下] · /.test(o.from || ''), '弹层出处要写年级，实际「' + o.from + '」');
+['bird', 'draw', 'my'].forEach((k) => {
+  (dbg.sentList(k) || []).forEach((o) => {
+    assert.ok(/^[三四五六][上下] · /.test(o.from || ''), '弹层出处要写年级，实际「' + o.from + '」');
+  });
 });
-assert.ok(birdList.some((o) => /Unit 1/.test(o.from || '')), 'bird 自己那条的出处应该是 Unit 1');
+assert.ok(dbg.sentList('bird').some((o) => o.head === 'bird' && /Unit 1/.test(o.from || '')),
+  'bird 自己那条的出处应该是 Unit 1');
 
 // my 在 39 条里出现多次，弹层会列出十几条
 assert.ok(dbg.sentenceCountFor('g3', 'my') >= 8, 'my 的共现句数应该 ≥8，实际 ' + dbg.sentenceCountFor('g3', 'my'));

@@ -27,6 +27,17 @@
 
 `docs/scroll-inertia.html` 里两只手机可直接拖拽对比改前/改后手感。
 
+## 2026-12-19 入门三章改「章节级零超前」+ 允许 3 词（73 句）
+
+原来的超纲口径是「该册及之前所有册累计」——Welcome 的例句里出现 `picture`（Unit 4 才教）也算合规。实测按章节算，944 个唯一句里有 **185 句（19.3%）**用到了本章节之后才教的词；三上最重（Welcome 28 个词里 26 句都含后续单元词，`book` 22 次、`with` 21 次、`picture` 13 次）。
+
+- **根因是结构性的**：Welcome 的 28 个词全是课堂指令（let / begin / join / look / read / write / think / guess / act…），要凑 4–9 词的有信息句就必须配名词，而名词全在 Unit 1–6
+- **解法分层**：三上 Welcome / Unit 1 / Unit 2 收紧到「本章节零超前 + 允许 3 词」；三上 Unit 3 之后与其他五册维持册级。入门期句子短一点是合理的，孩子本来也读不了长句
+- 改 73 句（Welcome 28 / Unit 1 25 / Unit 2 20），章节级超前清零；全册剩余 106 句（三上 37 / 三下 45 / 四上 18 / 五上 4 / 六上 2）按分层留待后续
+- 代价是句子变短、信息量下降（`I can read.` / `We can begin.` / `Is this old?`）。Unit 1 的 `bird`（`The bird can sing and play.`）、`nice`、`how`、`too` 四句原句本来就合规，没动
+- 校验器同步：`tools/check_sentences.js` 加 `minWords()`（`ENTRY_CHAPTERS = { g3: ['welcome','u1','u2'] }`），单词数下限从固定 4 改为入门三章 3、其余 4；「反向索引」断言原来写死 `bird` 要被 `draw` 的句子命中，短句后 `Draw and colour.` 里没有 bird，改成动态找一对 A 的例句用到 B
+- 对照表：`docs/preview-entry3.png`（73 句逐条，原句标出超前词及其所属单元）
+
 ## 2026-12-19 三套高频骨架改写（74 句）
 
 全册 944 句 Jaccard 全部达标（≥0.6 为 0），但骨架分布偏重：`The __ is __ and __.` 34 句、`I can __ a __ __.` 21 句、`This __ is __ and __.` 19 句，读起来像同一套模板换名词。只改这 74 句，规则与排版都不动。
