@@ -633,7 +633,11 @@ let lexClearBtn = null;         // 搜索框右侧 ✕
 let lexListTop = 0;             // 列表可视区（draw 与 onTouchMove 共用）
 let lexListBottom = 0;
 let lexTouchStartY = 0;         // 按下点，用于判断是否在拖动列表
-let lexTouchStartX = 0;         // 横滑例句用：起手 x
+let lexTouchStartX = 0;         // 起手 x：与 y 一起判定「点」还是「滑」
+// 按下只「记账」不执行：列表页上手指常从行内小喇叭/例句药丸上起手再滑走，
+// 若按下即响应就会「点一下喇叭又顺手滑了一屏」。抬手且位移没超阈值才真正执行。
+let lexTapAction = null;
+let lexTapMoved = false;
 let lexSpeakers = [];           // 每行小喇叭的可点区域 [{rect, word, bookId}]
 // 词典一行：单词 / 中文 / 所属单元。例句不占行，走行尾「例句 N」药丸打开弹层。
 // draw 与 onTouchMove 共用，避免两边各写一份导致滚动上限对不上。
@@ -1036,6 +1040,11 @@ let wordListScrollY = 0;         // 列表滚动偏移
 let wordListBackBtn = null;      // 返回按钮（左上角）
 let wordListSpeakers = [];       // 每行喇叭按钮：{ rect, word }
 let wordListReadBtns = [];        // 每行「读字母」喇叭按钮：{ rect, word }
+// 与词典页同一套规则：按下记账，抬手且未滑动才执行
+let listTapAction = null;
+let listTapMoved = false;
+let listTouchStartX = 0;
+let listTouchStartY = 0;
 let spellTileRects = [];         // 候选字母方块的可点击区域（{x,y,w,h} 左上角）
 let spellSightMode = false;      // 整词拼写：候选是「认读体块」，一块一块点
 let spellBlocks = [];            // 认读体块 [{u, ipa, idxs, selected}]
@@ -7470,6 +7479,12 @@ function handleTouchStart(e) {
       if (c.key === 'today') { enterToday(); return; }
     }
   } else if (state === 'lexicon') {
+    // 每次按下先清掉上一次的待办，并重记起手点：本次到底是「点」还是「滑」到抬手才结算
+    lexTapAction = null;
+    lexTapMoved = false;
+    lexTouchStartX = px;
+    lexTouchStartY = py;
+    lastTouchY = py;   // 初始化滚动锚点，第一个 touchMove 就能判定「点 or 滑」
     // 发音分包下载中：模态锁定，任何触摸都不响应（含返回），下完/失败/超时自动解除
     if (lexAudioDl) { lexStopTyping(); return; }
     // 「用法」弹层打开时，触摸只归弹层：关掉就返回，别透到下面的列表
@@ -7482,27 +7497,33 @@ function handleTouchStart(e) {
       lastTouchY = py;
       return;
     }
-    if (hit(lexPageBack, px, py)) { lexStopTyping(); lexQuery = ''; lexBookId = ''; lexScrollY = 0; lexAudioDl = null; lexDlGen += 1; state = 'nav'; return; }
+    if (hit(lexPageBack, px, py)) {
+      lexTapAction = () => { lexQuery = ''; lexBookId = ''; lexScrollY = 0; lexAudioDl = null; lexDlGen += 1; state = 'nav'; };
+      return;
+    }
     if (lexClearBtn && hit(lexClearBtn, px, py)) { lexQuery = ''; lexScrollY = 0; lexStartTyping(); return; }
     if (lexSearchBox && hit(lexSearchBox, px, py)) { lexStartTyping(); return; }
     for (const chip of lexBookChips) {
       if (hit(chip.rect, px, py)) {
-        lexStopTyping();
-        lexBookId = chip.id;
-        lexScrollY = 0;
-        markDirty();
+        const id = chip.id;
+        lexTapAction = () => { lexStopTyping(); lexBookId = id; lexScrollY = 0; markDirty(); };
         return;
       }
     }
     for (const sp of lexSpeakers) {
-      if (hit(sp.rect, px, py)) { lexStopTyping(); lexSpeak(sp); return; }   // 行内小喇叭：读这个单词
+      if (hit(sp.rect, px, py)) {          // 行内小喇叭：读这个单词
+        lexTapAction = () => { lexStopTyping(); lexSpeak(sp); };
+        return;
+      }
     }
     // 行尾「例句 N」：打开用法弹层（N=0 的灰态不响应）
     for (const b of lexSentBtns) {
-      if (b.n > 0 && hit(b.rect, px, py)) { lexStopTyping(); openLexSent(b); markDirty(); return; }
+      if (b.n > 0 && hit(b.rect, px, py)) {
+        lexTapAction = () => { lexStopTyping(); openLexSent(b); markDirty(); };
+        return;
+      }
     }
     lexStopTyping();                    // 点列表空白处收起键盘，方便看全屏
-    lexTouchStartY = py;
     lastTouchY = py;
   } else if (state === 'grade') {
     if (hit(backBtn, px, py)) { state = 'nav'; return; }
@@ -7696,12 +7717,21 @@ function handleTouchStart(e) {
     if (hit(flashNgBtn, px, py)) { flashJudge(false); return; }
     return;
   } else if (state === 'wordList') {
-    if (hit(wordListBackBtn, px, py)) { listReadKey = ''; listReadIdx = -1; state = 'spellMode'; return; }
+    // 与词典页一致：按下记账，抬手且未滑动才执行，避免顺手上滑时误点喇叭
+    listTapAction = null;
+    listTapMoved = false;
+    listTouchStartX = px;
+    listTouchStartY = py;
+    lastTouchY = py;   // 初始化滚动锚点，第一个 touchMove 就能判定「点 or 滑」
+    if (hit(wordListBackBtn, px, py)) {
+      listTapAction = () => { listReadKey = ''; listReadIdx = -1; state = 'spellMode'; };
+      return;
+    }
     for (const sp of wordListReadBtns) {
-      if (hit(sp.rect, px, py)) { readLettersInList(sp.word); return; }
+      if (hit(sp.rect, px, py)) { listTapAction = () => readLettersInList(sp.word); return; }
     }
     for (const sp of wordListSpeakers) {
-      if (hit(sp.rect, px, py)) { speakWord(sp.word); return; }
+      if (hit(sp.rect, px, py)) { listTapAction = () => speakWord(sp.word); return; }
     }
   } else if (state === 'gameover') {
     if (hit(backBtn, px, py)) { stopAllAudio(); state = 'nav'; return; }
@@ -7902,10 +7932,20 @@ adapter.onTouchMove((e) => {
       if (Math.abs(p.y - chapterTouchStartY) > 8) chapterTouchMoved = true;
       applyScrollDelta('chapter', dy);
     } else if (state === 'wordList') {
+      // 位移一超阈值就认定是滑动：本次起手记下的点击作废
+      if (Math.abs(p.y - listTouchStartY) > 8 || Math.abs(p.x - listTouchStartX) > 8) {
+        listTapMoved = true;
+        listTapAction = null;
+      }
       applyScrollDelta('wordList', dy);
     } else if (state === 'lexicon') {
       if (lexAudioDl) return;                                     // 下载遮罩期间不滚动
-      if (Math.abs(p.y - lexTouchStartY) > 6) lexStopTyping();   // 一拖动就收键盘，别挡视线
+      // 横竖任一方向超阈值都算滑动（列表也有横向手势），点击作废，别「点了又滑」
+      if (Math.abs(p.y - lexTouchStartY) > 6 || Math.abs(p.x - lexTouchStartX) > 6) {
+        lexTapMoved = true;
+        lexTapAction = null;
+      }
+      if (Math.abs(p.y - lexTouchStartY) > 6) lexStopTyping();    // 一拖动就收键盘，别挡视线
       applyScrollDelta('lexicon', dy);
     } else if (state === 'progress') {
       applyScrollDelta('progress', dy);
@@ -7923,6 +7963,28 @@ function handleTouchEnd() {
     lastScrollKind = '';
   }
   lexSentDragY = null;
+  // 列表页（词典 / 全部单词）：按下记下的动作，只有「抬手且全程没滑」才执行
+  // 放在最前面，因为它可能切页，后面的状态分支要看到最新的 state
+  if (lexTapAction) {
+    const fn = lexTapAction;
+    lexTapAction = null;
+    lexTapMoved = false;
+    fn();
+    markDirty();
+  } else {
+    lexTapAction = null;
+    lexTapMoved = false;
+  }
+  if (listTapAction) {
+    const fn = listTapAction;
+    listTapAction = null;
+    listTapMoved = false;
+    fn();
+    markDirty();
+  } else {
+    listTapAction = null;
+    listTapMoved = false;
+  }
   // 释义列表拖动结束（无论当前什么状态都清掉，避免残留）
   linkListDragging = false;
   linkListLastY = null;
@@ -8460,10 +8522,33 @@ if (typeof module !== 'undefined') {
         return lexSpeakers.map(function (s) { return { word: s.word, bookId: s.bookId, rect: { x: s.rect.x, y: s.rect.y, w: s.rect.w, h: s.rect.h } }; });
       },
       lexSpeak: function (sp) { lexSpeak(sp); },
+      // 行尾「例句 N」药丸的可点区域与弹层开合（供 tools/check_dict_touch.js 断言「滑动不误触」）
+      lexSentBtns: function () {
+        drawLexicon();
+        return lexSentBtns.map(function (b) {
+          return { en: b.en, n: b.n, rect: { x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h } };
+        });
+      },
+      lexSentOpen: function () { return !!lexSentPanel; },
+      closeLexSent: function () { lexSentPanel = null; markDirty(); },
       lexDownload: function () { return lexAudioDl ? { gid: lexAudioDl.gid, name: lexAudioDl.name, word: lexAudioDl.word, pct: lexAudioDl.pct } : null; },
       gradeReady: function (g) { return isGradeReady(g); },
       goDict: function () { return lexQuery; },
       spellModeCards: function () { drawSpellMode(); return spellModeCards.map(function (c) { return { mode: c.mode, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },      // 单词对对碰：真实起一局并回读棋盘几何（供 tools/check_match_layout.js 校验块高与居中）
+      // 全部单词列表（拼单词 → 全部单词）：几何 + 滚动（供 check_all_unit.js 校验「滑动不误触」）
+      wordListGeom: function () {
+        drawWordList();
+        return {
+          state: state,
+          scroll: wordListScrollY,
+          back: wordListBackBtn,
+          count: wordListItems.length,
+          speakers: wordListSpeakers.map(function (s) { return { word: s.word, rect: { x: s.rect.x, y: s.rect.y, w: s.rect.w, h: s.rect.h } }; }),
+          readBtns: wordListReadBtns.map(function (s) { return { word: s.word, rect: { x: s.rect.x, y: s.rect.y, w: s.rect.w, h: s.rect.h } }; })
+        };
+      },
+      // 直接进「全部单词」页（跳过首页／模式页点击，也跳过音频分包下载），供自检与网页版联调
+      openWordList: function (cid) { enterWordList(cid || 'all'); return wordListItems.length; },
       startMatch: function (cid) { startMatch(cid || SPELL_CHAPTERS[0].id); return matchBlocks.length; },
       matchCnText: matchCnText,
       todayGeom: function () { drawToday(); return { state: state, back: todayBackBtn, review: todayReviewBtn, share: todayShareBtn, layout: todayLayout, selDay: todaySelDay }; },

@@ -199,3 +199,45 @@ test('单元标签用英文（长标题会走跑马灯）', () => {
   assert.ok(!bad, '单元标题该是英文：' + (bad && bad.unitEn));
   assert.strictEqual(typeof dbg.lexMarquee(), 'boolean', 'marquee 标记存在');
 });
+
+// 手指从行内小喇叭上起手、再往上滑：只该滚动，不该读单词
+test('从喇叭上起手滑走：只滚动，不发音', () => {
+  dbg.dictScroll(-100000);
+  const sp = dbg.lexSpeakers()[1];
+  const x = sp.rect.x + sp.rect.w / 2;
+  const y = sp.rect.y + sp.rect.h / 2;
+  const p0 = plays;
+  const s0 = dbg.lexScroll();
+  startH({ touches: [{ clientX: x, clientY: y }] });
+  moveH({ touches: [{ clientX: x, clientY: y - 40 }] });
+  moveH({ touches: [{ clientX: x, clientY: y - 90 }] });
+  endH({ changedTouches: [{ clientX: x, clientY: y - 90 }] });
+  assert.strictEqual(plays, p0, '滑动不该触发发音');
+  assert.ok(dbg.lexScroll() > s0 + 30, '应真的滚动了，实际 ' + dbg.lexScroll().toFixed(1));
+});
+
+// 从「例句 N」药丸上起手滑走：不该弹层
+test('从例句药丸上起手滑走：不弹用法层', () => {
+  dbg.dictScroll(-100000);
+  dbg.dictSetQuery('colour');
+  const btn = dbg.lexSentBtns()[0];
+  assert.ok(btn && btn.n > 0, '应有可点的例句药丸');
+  const x = btn.rect.x + btn.rect.w / 2;
+  const y = btn.rect.y + btn.rect.h / 2;
+  startH({ touches: [{ clientX: x, clientY: y }] });
+  moveH({ touches: [{ clientX: x, clientY: y + 55 }] });
+  endH({ changedTouches: [{ clientX: x, clientY: y + 55 }] });
+  assert.ok(!dbg.lexSentOpen(), '滑动后不该打开用法弹层');
+  dbg.dictSetQuery('');
+});
+
+// 轻点仍然要能打开（不能被「等抬手」误伤）
+test('轻点例句药丸仍能打开用法层', () => {
+  dbg.dictScroll(-100000);
+  dbg.dictSetQuery('colour');
+  const btn = dbg.lexSentBtns()[0];
+  tap(btn.rect.x + btn.rect.w / 2, btn.rect.y + btn.rect.h / 2);
+  assert.ok(dbg.lexSentOpen(), '轻点应打开用法弹层');
+  dbg.closeLexSent();
+  dbg.dictSetQuery('');
+});
