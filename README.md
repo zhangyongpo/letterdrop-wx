@@ -1,5 +1,23 @@
 # 字母拼拼 · 微信小游戏（letterdrop-wx）
 
+## 2026-12-20 音频统一 32k、补齐三下四下、网页版改由脚本同步
+
+**1）全站音频重编码 44.1kHz/64k → 32000Hz/32kbps。** 用户听完 A/B 后拍板 32k 档。注意**不能用 24kHz**：24k 输出是 MPEG-2 Layer III，iOS 会拒播（`gen_words_audio.py` 头部注释早就写了这个坑），32kHz 是 MPEG-1 的下限且体积几乎一样（810.1 vs 808.4 KB），高频截止还更好。2848 个文件转完，音频 24.25 → 13.53 MiB；补上三下四上后分包合计 **15.89 MiB**（12 个分包），主包 1.69、总包 17.58（上限 4 / 30）。
+
+**2）补齐人教三下 / 四上配音。** `--grades p3b p4b` 跑 `gen_words_audio.py` + `gen_cn_audio.py`：p3b 114/114、p4b 139/139，中英文共 506 条，0 失败。至此**人教六册全有配音**（g 六册 + p 六册），`book_index.js` 的 `noAudio` 全部去掉，`game.json` 加到 12 个分包，`AUDIO_PACK_V` 2→3（旧「已缓存」登记作废重下）。
+
+**3）冷启动对齐修复。** 切到人教后重开，标题写着人教、下面列的却还是外研三上的单元——根因是启动那行只换了 `GRADES`，没重设 `currentGradeId` / `BOOK`。已在 `chapterScrollY` 声明之后补对齐（早于它声明会踩 `setCurrentGrade` 写 `chapterScrollY` 的 TDZ）。顺带修掉 `letterdrop_book` 的读取：存的是 JSON 串、微信 storage 原样返回字符串，原来把整串当册 id 查表永远查不到，等于**「记住上次翻到哪册」一直没生效**。新增 `tools/check_coldstart.js` 三个用例守住。
+
+**4）网页版改为单一源码 + 脚本同步。** 网页版（`D:\code\mainpage\letterdrop`）是同一份 `game.js`，只有 `platform/adapter.js` 换成了浏览器实现，但以前靠手工复制，很容易漂移（这次开工时它的 `game.js` 落后 75 KB）。现在约定：**本仓库是唯一源码**，改完在 mainpage 仓库跑一条命令即可同步源码、重打 bundle、刷新缓存版本号，并自带「网页适配层是否覆盖了引擎用到的每个 `adapter.xxx`」的自检：
+
+```powershell
+cd D:\code\mainpage
+npm run sync:letterdrop          # 同步 + 打包 + 刷 ?v=
+npm run check:letterdrop         # 只报告差异，落后时退出码 1
+```
+
+网页版目录由脚本镜像，**不要直接改 `letterdrop/` 里的 `game.js` / `data/` / `utils/`**（下次同步会被覆盖）；只有 `index.html`、`platform/adapter.js`、`bundle.js` 是网页专属。
+
 ## 2026-12-20 人教 PEP 词库接入：全量词表 + 三上四上配音
 
 上一轮加的是「版本入口」，人教卡片还是灰的。这一轮把 PEP 真正接进来：**六册 737 词全量落盘**，配音只做三上 / 四上两册，其余四册先走拼读兜底。
@@ -612,7 +630,7 @@ letterdrop-wx/
 │   ├── dump_audio_words.js  供 Python 读取全部册次英文词条（输出 JSON）
 │   ├── gen_words_audio.py   批量生成英文发音 mp3 + 重建清单
 │   ├── dump_cn_audio_words.js  供 Python 读取中文释义 TTS 文本（含朗读清洗）
-│   ├── gen_cn_audio.py      批量生成中文释义 mp3 + 重建清单（48kbps + 裁静音）
+│   ├── gen_cn_audio.py      批量生成中文释义 mp3 + 重建清单（32kHz/32kbps + 裁静音）
 │   ├── check_link.js        字母连连路径算法自检（Node 下运行，不进代码包）
 │   ├── check_dictation.js   单词听写顺序/循环/清单对齐自检（不进代码包）
 │   ├── check_audio_ctx.js   音频实例 LRU 上限 / stopAllAudio / 念两遍被打断自检（不进代码包）
@@ -655,15 +673,17 @@ letterdrop-wx/
 
 ## 分包与包体
 
-主包只保留启动必需内容，六册发音各放一个分包（`subpackages`）。点册次卡片时调用 `loadSubpackage`，显示进度条；下载由客户端本地缓存，之后进入无需再等；失败可重试或「仍要进入」（发音自动回退为逐字母拼读，不阻塞玩法）。分包内容仍受内容合规约束。
+主包只保留启动必需内容，12 册发音各放一个分包（`subpackages`，外研 g3–g6、人教 p3–p6）。点册次卡片时调用 `loadSubpackage`，显示进度条；下载由客户端本地缓存，之后进入无需再等；失败可重试或「仍要进入」（发音自动回退为逐字母拼读，不阻塞玩法）。分包内容仍受内容合规约束。
 
-音频格式统一为 **MPEG-1 Layer3 / 44100Hz / 单声道 / 64kbps**——低采样率 MPEG-2 mp3 在 iOS 上会拒播，不要改采样率。
+音频格式统一为 **MPEG-1 Layer3 / 32000Hz / 单声道 / 32kbps**。采样率必须 ≥32kHz 才是 MPEG-1——24kHz 会落进 MPEG-2，iOS 微信会拒播；而体积只由码率决定，所以 32kHz 是既兼容又不变大的最优解（同码率下 24kHz 与 32kHz 体积相差不到 0.3%）。原来用的 44100Hz/64kbps 有一半是浪费：edge-tts 的输出本身就是 24kHz，44.1k 是升采样出来的，8kHz 以上没有内容。
 
 | 项 | 当前体积 | 微信上限 |
 |---|---|---|
-| 主包 | 1.03 MiB | 4 M |
-| 六个分包合计 | 15.98 MiB（944 英文 + 944 中文 = 1888 个 mp3） | 单个不限 |
-| 总包 | 17.01 MiB | 30 M（部分情形按 20 M 计） |
+| 主包 | 1.69 MiB | 4 M |
+| 12 个分包合计 | 15.89 MiB（1677 英文 + 1677 中文 = 3354 个 mp3） | 单个不限 |
+| 总包 | 17.58 MiB | 30 M（部分情形按 20 M 计） |
+
+> 2026-12 全量重编码：单词音 + 中文音从 44.1kHz/64k（中文 48k）统一降到 32kHz/32k，同样的内容体积从约 24.3 MiB 降到 15.9 MiB（56%），同时补齐人教三下 / 四下两册配音（此前 noAudio）。重编码后 `AUDIO_PACK_V` 从 2 升到 3，老用户的「已缓存」登记整批作废，会重新下载一次——但这次总下载量比原来小得多。
 
 > 中文释义发音是「单词听写」中文→英 / 英→中文 / 只中文三种模式所需，共 3.80 MiB；若日后要压包，可只保留高频词条的中文音频并重建清单，听写会自动对缺条跳过中文（中文→英模式仍会补播英文，只中文模式则该词无发音、屏幕仍有中文题目）。
 
@@ -702,7 +722,7 @@ python tools/gen_cn_audio.py --probe 24         # 只生成 24 条样本到临�
 python tools/gen_cn_audio.py --manifest-only    # 只按现有 mp3 重建 data/cn_audio.js
 ```
 
-脚本通过 `node tools/dump_audio_words.js` / `node tools/dump_cn_audio_words.js` 读取 JS 词表（单一数据源），词条转文件名的规则见 `data/book_index.js` 的 `slug()`：小写、空格转下划线、撇号去掉（`two o'clock → two_oclock`）、连字符保留。两套发音**用同一个 slug**，因此一一对应；生成完分别写入 `data/word_audio.js` 与 `data/cn_audio.js`。英文个别缩写有发音覆盖（`PE → P E`、`TV → T V`、`Mr → Mister`、`Ms/Mrs → Miss`、`OK → okay`）；中文释义会先做朗读清洗（去括号补充、顿号/分号转停顿），屏幕显示仍用原文。中文音频为 44100Hz 单声道 48kbps 并裁掉首尾静音，全量约 3.80 MiB。改完词表后跑 `node tools/check_dictation.js` 确认两套清单一一对齐即可（源码直传无需构建；若用 `dist/wx/` 上传，再重跑一次 `node scripts/build.js` 同步产物）。
+脚本通过 `node tools/dump_audio_words.js` / `node tools/dump_cn_audio_words.js` 读取 JS 词表（单一数据源），词条转文件名的规则见 `data/book_index.js` 的 `slug()`：小写、空格转下划线、撇号去掉（`two o'clock → two_oclock`）、连字符保留。两套发音**用同一个 slug**，因此一一对应；生成完分别写入 `data/word_audio.js` 与 `data/cn_audio.js`。英文个别缩写有发音覆盖（`PE → P E`、`TV → T V`、`Mr → Mister`、`Ms/Mrs → Miss`、`OK → okay`）；中文释义会先做朗读清洗（去括号补充、顿号/分号转停顿），屏幕显示仍用原文。中文音频为 32000Hz 单声道 32kbps 并裁掉首尾静音，12 册全量约 4.76 MiB。改完词表后跑 `node tools/check_dictation.js` 确认两套清单一一对齐即可（源码直传无需构建；若用 `dist/wx/` 上传，再重跑一次 `node scripts/build.js` 同步产物）。
 
 ## 运行 / 调试
 

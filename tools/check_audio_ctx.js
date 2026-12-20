@@ -68,6 +68,20 @@ async function test(name, fn) {
 }
 
 (async () => {
+  // 解锁用静音素材：必须存在、且确实很小（不能拿字母音去顶，onPlay 延迟会漏出读音）
+  await test('iOS 音频解锁播的是静音素材', () => {
+    const fs = require('fs');
+    const sil = path.join(ROOT, 'assets', 'audio', '_silence.mp3');
+    assert.ok(fs.existsSync(sil), '缺少 assets/audio/_silence.mp3');
+    assert.ok(fs.statSync(sil).size < 4096, '静音素材过大：' + fs.statSync(sil).size + ' 字节');
+    const created = stats.created, stopped = stats.stop, destroyed = stats.destroy;
+    audio.unlockAudio();
+    assert.strictEqual(stats.created, created + 1, '解锁没有创建音频实例');
+    const c = all[all.length - 1];
+    assert.strictEqual(String(c.src), '/assets/audio/_silence.mp3', '解锁素材不是静音文件：' + c.src);
+    assert.ok(stats.stop > stopped && stats.destroy > destroyed, '解锁后没有立刻停止并销毁实例');
+  });
+
   // 准备：让 g3 分包处于「已就绪」，并准备 40 个真实词条
   audio.loadGradeAudio('g3', null, () => {}, () => {});
   assert(audio.isGradeReady('g3'), 'g3 分包未就绪，后续测不到真实 mp3 分支');

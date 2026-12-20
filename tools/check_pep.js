@@ -4,7 +4,7 @@
 //   1) 六册结构完整：单元数、每单元非空、en/cn 都不缺
 //   2) 单元名是英文标题（Unit N · Xxx 或 Numbers），不是中文主题
 //   3) 册次 id 与 game.json 分包一致；有音频的册必须有分包目录和 mp3
-//   4) 发音清单与词条对齐：p3 / p4 / p5 / p6 全量覆盖，三下与四下为空（暂无配音）
+//   4) 发音清单与词条对齐：六册（p3 / p3b / p4 / p4b / p5 / p6）全量覆盖
 //   5) 同册内 slug 不重复（重复会让发音串词）
 // 运行：node tools/check_pep.js  → 打印 PEP_OK
 'use strict';
@@ -117,6 +117,6 @@ GRADES_PEP.forEach((g) => {
 });
 
 console.log('人教 PEP 六册 ' + totalWords + ' 词，单元 ' + GRADES_PEP.reduce((n, g) => n + BOOKS[g.id].chapters.length, 0) + ' 个');
-console.log('配音：' + GRADES_PEP.filter((g) => !g.noAudio).map((g) => g.id).join(' / ') + '；其余册无配音（喇叭走拼读兜底）');
+console.log('配音：' + GRADES_PEP.filter((g) => !g.noAudio).map((g) => g.id).join(' / ') + '（六册全量）');
 console.log('检查项        : ' + checks);
 console.log('PEP_OK');

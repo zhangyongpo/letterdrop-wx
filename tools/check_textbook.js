@@ -3,9 +3,9 @@
 // 教材版本自检（外研 Join In / 人教 PEP 双版本）：
 //   1) 两版本都已就绪，册数各 6
 //   2) 切到人教：GRADES 换成 p3…p6，首页仍能正常出图
-//   3) 无配音册（noAudio）进册不触发分包下载，直接进章节页
+//   3) 人教六册全部有配音（无 noAudio 册），三下进册会走自己的分包
 //   4) 有配音册走分包，下载成功后进章节页
-//   5) 离线音频范围跟着教材走：外研 6 册 / 人教 2 册
+//   5) 离线音频范围跟着教材走：外研 6 册 / 人教 6 册
 //   6) 切回来能恢复外研，且写进本地存储
 // 运行：node tools/check_textbook.js  → 打印 TEXTBOOK_OK
 'use strict';
@@ -69,17 +69,17 @@ test('切到人教：册次换成 p 前缀，首页仍能出图', () => {
   assert.strictEqual(dbg.currentTextbook(), 'pep');
   const gs = dbg.grades();
   assert.deepStrictEqual(gs.map((g) => g.id), ['p3', 'p3b', 'p4', 'p4b', 'p5', 'p6']);
-  assert.deepStrictEqual(gs.filter((g) => g.noAudio).map((g) => g.id), ['p3b', 'p4b'], '人教只有三下四下没配音');
+  assert.deepStrictEqual(gs.filter((g) => g.noAudio).map((g) => g.id), [], '人教六册已全部有配音');
   const cards = dbg.navCards();
   assert.ok(cards.length >= 3, '首页应能正常渲染出卡片');
   assert.strictEqual(dbg.bookWordCount(), 111, '当前册应切到人教三上（111 词）');
 });
 
-test('无配音册进册不下载分包，直接进章节页', () => {
+test('三下也有配音，进册要走 p3b 分包', () => {
   subCalls.length = 0;
   const st = dbg.enterGradeState('p3b');
-  assert.strictEqual(st, 'chapter', '应直接进章节页，实际 ' + st);
-  assert.deepStrictEqual(subCalls, [], '不该触发分包加载');
+  assert.strictEqual(st, 'chapter', '下载成功后应进章节页，实际 ' + st);
+  assert.deepStrictEqual(subCalls, ['p3b'], '三下应加载自己的分包');
   assert.strictEqual(dbg.bookWordCount(), 114, '三下应 114 词');
 });
 
@@ -91,8 +91,8 @@ test('有配音册走分包，下完进章节页', () => {
   assert.strictEqual(dbg.bookWordCount(), 110, '四上应 110 词');
 });
 
-test('离线音频范围跟着教材走：人教 4 册有声（三上/四上/五上/六上）', () => {
-  assert.deepStrictEqual(dbg.packGrades(), ['p3', 'p4', 'p5', 'p6']);
+test('离线音频范围跟着教材走：人教六册全部有声', () => {
+  assert.deepStrictEqual(dbg.packGrades(), ['p3', 'p3b', 'p4', 'p4b', 'p5', 'p6']);
 });
 
 test('切回外研能恢复，且写进本地存储', () => {

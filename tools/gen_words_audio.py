@@ -7,8 +7,9 @@
         data/words_g456.js、data/book_index.js（单一数据源，无需在此维护词表）。
 输出：  subpackages/<grade>/audio/words/<slug>.mp3
         文件名 slug = 小写、空格转下划线（连字符保留），见 data/book_index.js。
-格式：  MPEG-1 Layer3，44100Hz 单声道 64kbps（iOS/安卓均兼容；
-        edge-tts 原生的低采样率 MPEG-2 mp3 在 iOS 上会拒播，必须重编码）。
+格式：  MPEG-1 Layer3，32000Hz 单声道 32kbps（iOS/安卓均兼容；
+        注意采样率必须 ≥32kHz 才是 MPEG-1：24kHz 会落进 MPEG-2，iOS 微信会拒播，
+        所以这里取 MPEG-1 的下限 32kHz——体积只由码率决定，和 24kHz 完全相同）。
 清单：  data/word_audio.js，按年级记录已生成的音频文件名。
 
 用法：
@@ -68,7 +69,7 @@ def tmp_path():
 
 
 async def gen_one(slug, text, out_path, sem):
-    """TTS 生成 -> ffmpeg 重编码为 44100Hz/64k mp3，失败自动重试 3 次。"""
+    """TTS 生成 -> ffmpeg 重编码为 32000Hz/32k mp3，失败自动重试 3 次。"""
     async with sem:
         last_err = None
         for attempt in range(3):
@@ -78,7 +79,7 @@ async def gen_one(slug, text, out_path, sem):
                 await edge_tts.Communicate(tts_text, VOICE, rate=RATE, volume=VOLUME).save(tmp)
                 cmd = [
                     FFMPEG, "-y", "-i", tmp,
-                    "-ar", "44100", "-ac", "1", "-b:a", "64k",
+                    "-ar", "32000", "-ac", "1", "-b:a", "32k",
                     "-codec:a", "libmp3lame", out_path,
                 ]
                 r = await asyncio.to_thread(

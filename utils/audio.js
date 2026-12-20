@@ -170,10 +170,14 @@ function notifyFallback(word) {
 // 家长设置页据此显示「已缓存」。AUDIO_PACK_V 变动（重新打了音频）时旧登记整批作废，
 // 免得升级后拿着「已缓存」去读一份已经换掉的音频。
 const PACK_KEY = 'letterdrop_audio_pack';
-const AUDIO_PACK_V = 2;
-const PACK_GRADES = ['g3', 'g3b', 'g4', 'g4b', 'g5', 'g6', 'p3', 'p4', 'p5', 'p6'];
-// 每册分包的实际体积（MiB，2026-12 构建实测），只用于设置页的「约 X MB」
-const PACK_MB = { g3: 3.23, g3b: 3.34, g4: 3.21, g4b: 1.71, g5: 2.34, g6: 2.18, p3: 1.79, p4: 1.89, p5: 2.03, p6: 2.54 };
+// v3：全站音频重编码为 32kHz/32kbps（体积约减半），并补齐三下/四下——旧登记一律作废重下。
+const AUDIO_PACK_V = 3;
+const PACK_GRADES = ['g3', 'g3b', 'g4', 'g4b', 'g5', 'g6', 'p3', 'p3b', 'p4', 'p4b', 'p5', 'p6'];
+// 每册分包的实际体积（MiB，2026-12 全量重编码 32k/32k 后实测），只用于设置页的「约 X MB」
+const PACK_MB = {
+  g3: 1.80, g3b: 1.87, g4: 1.79, g4b: 0.95, g5: 1.30, g6: 1.22,
+  p3: 0.99, p3b: 1.05, p4: 1.06, p4b: 1.31, p5: 1.13, p6: 1.42
+};
 let packReg = null;
 
 function readPackReg() {
@@ -493,18 +497,34 @@ function stopAllAudio() {
 
 // iOS 微信小游戏（尤其高版本 iOS / 新版微信）要求音频的「首次播放」必须在用户手势链内触发，
 // 否则会被系统静默拦截——表现为低版本 iOS 能出声、高版本 iOS 完全没声、安卓正常。
-// 在首次用户触摸时真实播放一次并按住（onPlay 立刻停止，几乎无声），激活 AudioSession。
+// 在首次用户触摸时真实播放一次，激活 AudioSession。
+//
+// ⚠️ 这次播放必须「听不见」：以前这里播的是字母 A.mp3，靠 onPlay 回调立刻 stop 来掐断，
+// 但 onPlay 回调有几十到几百毫秒延迟（机型/缓存不同），stop 赶不及时就会漏出半声「A」，
+// 表现为「刚进小程序、随手点一下就莫名念一个字母」，且时有时无。
+// 现在改用 assets/audio/_silence.mp3（0.15 秒纯静音，957 字节）：音频管线照常被激活，
+// 但无论 stop 早到晚到，用户都听不到任何声音。
+const UNLOCK_SRC = '/assets/audio/_silence.mp3';
 let audioUnlocked = false;
 function unlockAudio() {
   if (audioUnlocked) return;
   audioUnlocked = true; // 只在首次用户手势内调用一次
   try {
-    const c = createCtx(letterSrc('A'), (res, ctx) => {
-      try { ctx.destroy(); } catch (e) {}
-    });
-    c.onPlay(() => { try { c.stop(); } catch (e) {} });
+    const c = createCtx(UNLOCK_SRC);
+    try {
+      c.volume = settings.volume(); // 静音素材，音量随便给，保持与其他实例一致
+      c.playbackRate = 1;           // 解锁不做加速，避免个别机型变速触发重采样异常
+    } catch (e) {}
+    let done = false;
+    const kill = () => {
+      if (done) return;
+      done = true;
+      try { c.stop(); } catch (e) {}
+      try { c.destroy(); } catch (e) {}
+    };
+    c.onPlay(kill);          // 正常路径：一开播就收
     c.play();
-    setTimeout(() => { try { c.destroy(); } catch (e) {} }, 400); // 兜底释放
+    setTimeout(kill, 600);   // 兜底：onPlay 迟迟不来也别把实例留着
   } catch (e) {}
 }
 

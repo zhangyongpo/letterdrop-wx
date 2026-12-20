@@ -6,8 +6,10 @@
 与 gen_words_audio.py 的区别：
   - 声音：zh-CN-XiaoxiaoNeural（中文女声），文本来自 data 词表的 cn 字段（已做 TTS 清洗）；
   - 文件名：与英文发音完全同 slug，放在 subpackages/<grade>/audio/cn/ 下；
-  - 体积：44100Hz 单声道 48kbps（MPEG-1 Layer3，iOS/安卓均兼容），
+  - 体积：32000Hz 单声道 32kbps（MPEG-1 Layer3，iOS/安卓均兼容），
     并裁掉首尾静音。中文释义都很短，不裁静音会明显推高总包（微信总包上限 30 MiB）。
+    采样率取 32kHz 是 MPEG-1 的下限——24kHz 会落进 MPEG-2，iOS 微信拒播；
+    体积只由码率决定，32kHz 与 24kHz 同码率下体积完全相同。
   - 清单：data/cn_audio.js，按年级记录已生成的 slug，供 utils/audio.js 查表。
 
 数据源：node tools/dump_cn_audio_words.js 输出的 JSON（单一数据源，不在此维护词表）。
@@ -41,7 +43,8 @@ ALL_GRADES = ["g3", "g3b", "g4", "g4b", "g5", "g6", "p3", "p3b", "p4", "p4b", "p
 VOICE = "zh-CN-XiaoxiaoNeural"
 RATE = "+0%"
 VOLUME = "+0%"
-BITRATE = 48                          # kbps；44100Hz 下清晰度与体积的平衡点（实测总包仍远低于上限）
+BITRATE = 32                          # kbps；32kHz 下清晰度与体积的平衡点（体积只由码率决定）
+SAMPLE_RATE = 32000                   # 必须 ≥32kHz 才是 MPEG-1；24kHz 会变 MPEG-2，iOS 微信拒播
 SILENCE_FILTER = (
     "silenceremove=start_periods=1:start_duration=0.05:start_threshold=-50dB:"
     "stop_periods=1:stop_duration=0.15:stop_threshold=-50dB"
@@ -80,7 +83,7 @@ async def gen_one(grade, slug, text, root, force, sem):
                 cmd = [
                     FFMPEG, "-y", "-i", tmp,
                     "-af", SILENCE_FILTER,
-                    "-ar", "44100", "-ac", "1", "-b:a", str(BITRATE) + "k",
+                    "-ar", str(SAMPLE_RATE), "-ac", "1", "-b:a", str(BITRATE) + "k",
                     "-codec:a", "libmp3lame", out_path,
                 ]
                 r = await asyncio.to_thread(
@@ -181,7 +184,7 @@ def main():
         root = ROOT
 
     print("共 %d 条，声音 %s，%dHz/%dkbps + 裁静音"
-          % (len(tasks), VOICE, 44100, BITRATE), flush=True)
+          % (len(tasks), VOICE, SAMPLE_RATE, BITRATE), flush=True)
     fails = asyncio.run(process_all(tasks, root, args.force, args.concurrency))
 
     if args.probe:

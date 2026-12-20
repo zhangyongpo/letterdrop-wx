@@ -1,14 +1,15 @@
 // Copyright (c) 2026 zhangyongpo. SPDX-License-Identifier: Apache-2.0
 // 本文件为 letterdrop-wx 项目独立开发源码；许可证见 LICENSE，第三方资产声明见 NOTICE.md。
 // data/book_index.js
-// 词库总索引：把六册教材（2024 审定外研剑桥 Join In，三年级起点）统一编号，
-// 供 game.js 做年级切换、供 tools/dump_audio_words.js 生成发音清单。
+// 词库总索引：把 12 册教材（外研剑桥 Join In 六册 + 人教 PEP 六册，均为三年级起点）
+// 统一编号，供 game.js 做年级切换、供 tools/dump_audio_words.js 生成发音清单。
 //
 // 每册对应一个音频分包（见 game.json 的 subpackages）：
 //   g3  -> /subpackages/g3/audio/words/<slug>.mp3    三上
 //   g3b -> /subpackages/g3b/audio/words/<slug>.mp3   三下
-//   g4  ... g6 同理
-// 分包只放发音 mp3；词表 JS 体积极小，留在主包，保证首启即可显示章节列表。
+//   g4  ... g6 同理；人教用 p 前缀：p3 / p3b / p4 / p4b / p5 / p6
+// 分包只放发音 mp3（32kHz / 32kbps 单声道 MPEG-1 Layer III）；
+// 词表 JS 体积极小，留在主包，保证首启即可显示章节列表。
 //
 // ⚠️ 五下/六下（2027 春新版）教材词汇表尚未公开，暂未收录；
 //    网上流传的五下/六下词表均属 2013 审定旧版，已单独存于
@@ -50,9 +51,9 @@ const GRADES_JOININ = [
 // 喇叭走逐字母拼读兜底（audio.js → notifyFallback），词表与词典照常可用。
 const GRADES_PEP = [
   { id: 'p3',  title: '三年级上册', sub: 'PEP · 2024 秋版', pkg: 'p3' },
-  { id: 'p3b', title: '三年级下册', sub: 'PEP · 2025 春版', pkg: null, noAudio: true },
+  { id: 'p3b', title: '三年级下册', sub: 'PEP · 2025 春版', pkg: 'p3b' },
   { id: 'p4',  title: '四年级上册', sub: 'PEP · 2025 秋版', pkg: 'p4' },
-  { id: 'p4b', title: '四年级下册', sub: 'PEP · 2026 春版', pkg: null, noAudio: true },
+  { id: 'p4b', title: '四年级下册', sub: 'PEP · 2026 春版', pkg: 'p4b' },
   { id: 'p5',  title: '五年级上册', sub: 'PEP · 2026 秋版', pkg: 'p5' },
   { id: 'p6',  title: '六年级上册', sub: 'PEP · 2027 秋版', pkg: 'p6' }
 ];

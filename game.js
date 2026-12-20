@@ -39,7 +39,7 @@ const SPELL_FONT = (typeof adapter.loadFont === 'function')
 const { BOOKS, GRADES: JOININ_GRADES } = require('./data/book_index');
 const textbook = require('./utils/textbook');   // 当前教材版本（外研 Join In / 人教 PEP）
 
-// 当前教材版本的册次列表：外研六册或人教八册，由 applyTextbook 重建。
+// 当前教材版本的册次列表：外研六册或人教六册，由 applyTextbook 重建。
 // 其余代码一律读这个变量，不要直接读 book_index 的 GRADES。
 let GRADES = JOININ_GRADES;   // 下方 initTextbook() 会按本地存储的版本覆盖一次
 
@@ -54,16 +54,26 @@ let SPELL_OPEN = BOOK.chapters.map((c) => c.id);
 // 记住首页选中的册（下次进来还是这本）。按教材分开记：外研记外研的册，人切记人教的册，
 // 切回来仍是各自上次停的那本，不会串到另一套书的册次上。
 function tbOfBookId(id) { return String(id || '').charAt(0) === 'p' ? 'pep' : 'joinin'; }
+// 读「上次选中的册」：存的是 JSON 串（{joinin:'g4', pep:'p3'}），微信 storage 原样返回字符串，
+// 这里统一解析；另外兼容更早的单值格式（直接存 'g3'）与理论上存在的对象形态。
+// 注意：不解析的话拿到的是整串 JSON，既匹配不到册次，还会被当成 id 写回去把另一套书记录冲掉。
+function readBookMap() {
+  let saved = null;
+  try { saved = adapter.getStorageSync('letterdrop_book'); } catch (e) { return {}; }
+  if (saved && typeof saved === 'object') return saved;
+  if (typeof saved !== 'string' || !saved) return {};
+  try {
+    const obj = JSON.parse(saved);
+    if (obj && typeof obj === 'object') return obj;
+  } catch (e) { /* 不是 JSON，按旧单值格式处理 */ }
+  return BOOKS[saved] ? { [tbOfBookId(saved)]: saved } : {};
+}
 function saveBook() {
   const tb = textbook.current();
   const out = {};
   try {
-    const old = adapter.getStorageSync('letterdrop_book');
-    if (old && typeof old === 'object') {
-      Object.keys(old).forEach((k) => { if (old[k]) out[k] = old[k]; });
-    } else if (typeof old === 'string' && BOOKS[old]) {
-      out[tbOfBookId(old)] = old;      // 旧格式单值：按册次前缀归到对应教材
-    }
+    const old = readBookMap();
+    Object.keys(old).forEach((k) => { if (old[k] && BOOKS[old[k]]) out[k] = old[k]; });
   } catch (e) {}
   if (navBookId && BOOKS[navBookId] && tbOfBookId(navBookId) === tb) out[tb] = navBookId;
   try { adapter.setStorageSync('letterdrop_book', JSON.stringify(out)); } catch (e) {}
@@ -122,7 +132,8 @@ function applyTextbook(id, silent) {
 }
 
 // 家长设置里的「离线音频」只列当前教材真正有发音的册：
-// 外研六册都在；人教三上 / 四上 / 五上 / 六上有配音，三下 / 四下 noAudio（没有分包可下，也不该占位）。
+// 外研六册、人教六册现在都有配音，正常情况下列表就是全套；
+// 过滤 noAudio 的逻辑保留着，将来某册临时缺音时不用再改这里。
 function syncPackScope() {
   setPackScope(GRADES.filter((g) => !g.noAudio).map((g) => g.id));
 }
@@ -587,10 +598,7 @@ let navBookChips = [];           // 首页「拼单词」组的册次选择条 [
 let navBookId = (function () {          // 首页选中的册；null 表示跟随 currentGradeId
   const tb = textbook.current();
   try {
-    const saved = adapter.getStorageSync('letterdrop_book');
-    let id = '';
-    if (saved && typeof saved === 'object') id = saved[tb] || '';
-    else if (typeof saved === 'string') id = saved;
+    const id = readBookMap()[tb] || '';
     // 只认当前教材的册次：另一套书的册 id（g3 / p3）不能拿来当这本书的选中项
     return (id && BOOKS[id] && tbOfBookId(id) === tb) ? id : null;
   } catch (e) {
@@ -971,6 +979,15 @@ let loadingErrMsg = '';          // 下载失败原因
 let loadFailBtns = null;         // 失败页「重试 / 仍要进入」按钮
 let chapterCards = [];           // 二级菜单各章节卡片区域（数组）
 let chapterScrollY = 0;          // 二级菜单列表滚动偏移
+// 冷启动对齐：前面只把 GRADES 换成当前教材还不够——BOOK / currentGradeId 还停在外研三上，
+// 于是「章节页标题写着人教版、下面列的还是外研三上的单元」（没点过册次 chip 时最明显）。
+// 以首页选中册为准补齐；没有历史册就落到当前教材的第一册。
+// 放在这里而不是更早，是因为 setCurrentGrade 会写 chapterScrollY，早于它声明会触发 TDZ。
+if (navBookId) {
+  if (navBookId !== currentGradeId) setCurrentGrade(navBookId);
+} else if (!GRADES.some((g) => g.id === currentGradeId)) {
+  setCurrentGrade(GRADES[0].id);
+}
 let lastTouchY = null;           // 触摸拖动时的上一个触点 Y（用于章节滚动）
 let spellChapterName = '';       // 当前章节名（拼写页顶部显示）
 let spellList = [];              // 当前章节的单词列表（已打乱）
@@ -3288,7 +3305,7 @@ function needGradeDownload(id) {
 }
 
 // 进入某年级：已加载则直接进章节页，否则先下载该年级的发音分包
-// 例外：该册本轮没配发音（GRADES 里 noAudio，如人教三下 / 四下），
+// 例外：该册本轮没配发音（GRADES 里 noAudio；现在 12 册全有配音，此分支只为将来留口），
 // 没有分包可下，直接进册，喇叭由 audio.js 回退成逐字母拼读。
 function enterGrade(id) {
   navBookId = id;                 // 首页册次 chip 跟着记一下，回来还是这本
