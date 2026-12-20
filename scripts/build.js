@@ -99,6 +99,10 @@ function build() {
     if (!fs.existsSync(path.join(OUT, s.root))) {
       throw new Error('分包目录不存在: ' + s.root);
     }
+    // 小游戏分包的 root 下必须有 game.js 作为分包入口，否则开发者工具预览/上传直接报错。
+    if (!fs.existsSync(path.join(OUT, s.root, 'game.js'))) {
+      throw new Error('分包缺少入口文件: ' + s.root + 'game.js');
+    }
   }
 
   const issues = scanRefs(OUT);

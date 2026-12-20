@@ -13,7 +13,8 @@
 const path = require('path');
 const assert = require('assert');
 
-const store = {};
+// 这里测的是「已经用起来的老用户」的首页：预置「教材已问过」，避免首次引导弹层挡住点击。
+const store = { letterdrop_tb_asked: 1 };
 
 function makeCtx() {
   const grad = { addColorStop: () => {} };
@@ -177,7 +178,11 @@ test('点 chip 只切册不跳页，单元卡换成该册的单元', () => {
   const units = dbg.navCards().filter((c) => c.key === 'unit');
   assert.deepStrictEqual(units.map((c) => c.id), BOOKS[target.id].chapters.map((u) => u.id).concat(['all', '__minpair']),
     '单元卡应换成新册的单元（末两张是全部单元、听音辨音）');
-  assert.strictEqual(store.letterdrop_book, target.id, '切册应写进本地存储，下次进来还是这本');
+  // 存储按教材分开记：{ joinin: 'g3', pep: 'p3' }
+  const bkRaw = store.letterdrop_book;
+  const bkObj = (typeof bkRaw === 'string') ? JSON.parse(bkRaw || '{}') : (bkRaw || {});
+  const bkVal = (bkObj && typeof bkObj === 'object') ? (bkObj[target.id.charAt(0) === 'p' ? 'pep' : 'joinin'] || bkObj.joinin) : bkObj;
+  assert.strictEqual(bkVal, target.id, '切册应写进本地存储，下次进来还是这本');
 });
 
 test('375 屏册次一屏放得下（不滚动），窄屏才允许横滑', () => {

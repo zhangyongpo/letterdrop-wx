@@ -1,0 +1,81 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:linear-gradient(160deg,#fff3e0,#ffe0b2);font-family:"Microsoft YaHei",sans-serif;padding:30px 34px;color:#5a2d00}
+h1{font-size:26px}
+.sub{color:#8a5a2b;font-size:14px;margin-top:8px}
+.wrap{display:flex;gap:22px;margin-top:22px}
+.card{background:#fff;border-radius:14px;padding:16px 18px;box-shadow:0 6px 18px rgba(200,90,12,.10)}
+.card h2{font-size:16px;color:#c85a0c;margin-bottom:12px}
+.line{display:flex;align-items:center;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tag{font-size:12px;color:#8a5a2b;width:44px}
+.b{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 11px;border-radius:9px;font-size:13px;font-weight:700;color:#fff;background:#ffb27a}
+.b.near{background:#ff7a18}
+.b.cur{background:#c85a0c;box-shadow:0 0 0 3px rgba(200,90,12,.18)}
+.arrow{color:#b99274;font-size:13px}
+.old .b{background:#d9d2c7;color:#6b5a48}
+.old .b.cur{background:#8a7f70;box-shadow:none;color:#fff}
+.note{font-size:13px;line-height:1.9;color:#6b4a2a;margin-top:14px}
+.note b{color:#c85a0c}
+table{border-collapse:collapse;width:100%;margin-top:6px}
+td,th{font-size:13px;padding:7px 9px;border-bottom:1px solid #ffe6c9;text-align:left;color:#6b4a2a}
+th{color:#8a5a2b;background:#fff8ef}
+</style></head><body>
+<h1>例句排序：以当前年级为锚</h1>
+<div class="sub">词典里点「例句 N」时，其他句子不再一律从三上往下排，而是离当前在学那册越近的越靠前</div>
+
+<div class="wrap">
+  <div class="card" style="flex:1">
+    <h2>六年级点开 the（改后）</h2>
+    <div class="line"><span class="tag">顺序</span>
+      <span class="b cur">六上 6</span><span class="arrow">→</span>
+      <span class="b near">五上 5</span><span class="arrow">→</span>
+      <span class="b">四下 4b</span><span class="arrow">→</span>
+      <span class="b">四上 4</span><span class="arrow">→</span>
+      <span class="b">三下 3b</span><span class="arrow">→</span>
+      <span class="b">三上 3</span>
+    </div>
+    <div class="line old"><span class="tag">改前</span>
+      <span class="b">三上 3</span><span class="arrow">→</span>
+      <span class="b">三下 3b</span><span class="arrow">→</span>
+      <span class="b">四上 4</span><span class="arrow">→</span>
+      <span class="b">四下 4b</span><span class="arrow">→</span>
+      <span class="b">五上 5</span><span class="arrow">→</span>
+      <span class="b cur">六上 6</span>
+    </div>
+    <div class="note">六年级翻十几页才看到本册句子，最该看的反而在最后。</div>
+  </div>
+
+  <div class="card" style="flex:1">
+    <h2>四年级点开 the（改后）</h2>
+    <div class="line"><span class="tag">顺序</span>
+      <span class="b cur">四上 4</span><span class="arrow">→</span>
+      <span class="b near">三下 3b</span><span class="arrow">→</span>
+      <span class="b near">四下 4b</span><span class="arrow">→</span>
+      <span class="b">三上 3</span><span class="arrow">→</span>
+      <span class="b">五上 5</span><span class="arrow">→</span>
+      <span class="b">六上 6</span>
+    </div>
+    <div class="line old"><span class="tag">改前</span>
+      <span class="b">三上 3</span><span class="arrow">→</span>
+      <span class="b">三下 3b</span><span class="arrow">→</span>
+      <span class="b cur">四上 4</span><span class="arrow">→</span>
+      <span class="b">四下 4b</span><span class="arrow">→</span>
+      <span class="b">五上 5</span><span class="arrow">→</span>
+      <span class="b">六上 6</span>
+    </div>
+    <div class="note">四年级先复习学过的、再看眼前这册，最后才是还没学的五六年级。</div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:20px">
+  <h2>排序规则</h2>
+  <table>
+    <tr><th style="width:150px">优先级</th><th>规则</th></tr>
+    <tr><td>1</td><td>词自己那句永远置顶（不参与排序）</td></tr>
+    <tr><td>2</td><td>按「离当前在学那册」的距离，由近到远</td></tr>
+    <tr><td>3</td><td>距离相同：低册（已经学过的）排在前面</td></tr>
+    <tr><td>4</td><td>同一册内：章节顺序 → 该册词表顺序</td></tr>
+  </table>
+  <div class="note">例：四年级时「三下(距离 1)」排在「四下(距离 1)」之前、「三上(距离 2)」排在「五上(距离 2)」之前，所以体感是 <b>4 → 3 → 5 → 2 → 6</b>；六年级则是干净的 <b>6 → 5 → 4 → 3 → 2</b> 倒序。</div>
+</div>
+</body></html>

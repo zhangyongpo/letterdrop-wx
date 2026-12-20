@@ -80,9 +80,12 @@ function jaccard(a, b) {
 }
 
 // ---- 1) 逐条数据规则 ----
+// 只查外研六册：人教 PEP 六册由 tools/check_sentences_pep.js 独立把关（词表与零超前各算各的）。
+// SENT 现在已合并两套教材，不筛册次会把跨教材的相似句也算进外研门禁。
 let checked = 0;
 const allSentences = [];
 for (const bookId of Object.keys(SENT)) {
+  if (String(bookId).charAt(0) === 'p') continue;   // p3/p3b/p4/p4b/p5/p6 = 人教 PEP
   const table = SENT[bookId];
   const vocab = vocabUpTo(bookId);
   for (const head of Object.keys(table)) {
@@ -194,26 +197,78 @@ for (const b of Object.keys(SENT)) {
   }
 }
 assert.ok(revPair, '应该存在「A 的例句里用到 B」这种词，否则反向索引没法验');
-const revList = dbg.sentList(revPair[2]);
+const revList = dbg.sentList(revPair[2], revPair[0]);
 assert.ok(revList.some((o) => String(o.head).toLowerCase() === revPair[1].toLowerCase()),
   revPair[1] + ' 的句子应该能被 ' + revPair[2] + ' 反向命中');
 assert.strictEqual(dbg.sentenceCountFor(revPair[0], revPair[2]), revList.length, '「例句 N」的数字要和索引条数一致');
 
-// 弹层顺序：低年级在前 → 章节在前 → 册内词表顺序。
-// 三级键都要排，不能靠 sentences.js 的书写顺序——那里按字母序重排过一次就会静默变序。
-const bookOrder = Object.keys(BOOKS);
+// 按教材分割：两套书有同形词（orange / cold / coat），「例句 N」只数本教材的句子，
+// 弹层也不许混进另一套书的出处（人教用户不该看到外研的 Unit 标号）。
+const sameWord = [];
+Object.keys(SENT).filter((b) => b.charAt(0) === 'p').forEach((pb) => {
+  Object.keys(SENT[pb]).forEach((k) => {
+    const gb = Object.keys(SENT).find((b) => b.charAt(0) === 'g' && SENT[b][k]);
+    if (gb) sameWord.push([pb, gb, k]);
+  });
+});
+assert.ok(sameWord.length > 0, '两套教材应该有同形词，否则这条校验没意义');
+sameWord.slice(0, 40).forEach(([pb, gb, k]) => {
+  const pList = dbg.sentList(k, pb) || [];
+  const gList = dbg.sentList(k, gb) || [];
+  const all = dbg.sentList(k) || [];
+  assert.ok(pList.length > 0 && gList.length > 0, k + ' 两侧都应有例句');
+  assert.ok(pList.every((o) => o.tb === 'pep'), k + ' 的人教计数里混进了 ' + pList.map((o) => o.bookId).join(','));
+  assert.ok(gList.every((o) => o.tb === 'joinin'), k + ' 的外研计数里混进了 ' + gList.map((o) => o.bookId).join(','));
+  assert.strictEqual(dbg.sentenceCountFor(pb, k), pList.length, k + ' 人教侧计数应与本教材索引一致');
+  assert.strictEqual(dbg.sentenceCountFor(gb, k), gList.length, k + ' 外研侧计数应与本教材索引一致');
+  assert.ok(all.length >= pList.length, k + ' 全量索引不应少于单教材索引');
+});
+
+// 弹层顺序：以「学生当前在学的那册」为锚，越近的册越靠前；同距离时低册（已学过）在前；
+// 同一册内再按章节 → 册内词表顺序。级联键都要排，不能靠 sentences.js 的书写顺序。
+const gradeIds = dbg.grades().map((g) => g.id);
+const baseRank = Math.max(0, gradeIds.indexOf(dbg.currentBookId() || gradeIds[0]));
+function rankOf(bookId) { return gradeIds.indexOf(bookId); }
 ['my', 'picture', 'children', 'love', 'the', 'a'].forEach((k) => {
-  const arr = dbg.sentList(k) || [];
+  const arr = dbg.sentList(k, dbg.currentBookId()) || [];
   for (let i = 1; i < arr.length; i++) {
     const p = arr[i - 1];
     const c = arr[i];
-    const cmp = (bookOrder.indexOf(p.bookId) - bookOrder.indexOf(c.bookId)) ||
+    const rp = rankOf(p.bookId);
+    const rc = rankOf(c.bookId);
+    const dp = Math.abs(rp - baseRank);
+    const dc = Math.abs(rc - baseRank);
+    const cmp = (dp - dc) || (rp - rc) ||
       ((p.chapIdx || 0) - (c.chapIdx || 0)) ||
       ((p.wordIdx || 0) - (c.wordIdx || 0));
-    assert.ok(cmp <= 0, '「' + k + '」的顺序不对：' + p.head + '(' + p.chapIdx + '/' + p.wordIdx +
-      ') 排在 ' + c.head + '(' + c.chapIdx + '/' + c.wordIdx + ') 前面');
+    assert.ok(cmp <= 0, '「' + k + '」的顺序不对：' + p.bookId + '(' + p.chapIdx + '/' + p.wordIdx +
+      ') 排在 ' + c.bookId + '(' + c.chapIdx + '/' + c.wordIdx + ') 前面');
   }
 });
+
+// 具体到两个典型年级：
+//   六年级（末册）：6 → 5 → 4 → 3 → 2（离当前册从近到远）
+//   四年级（第三册）：4 → 3 → 5 → 2 → 6（近的先，同距低册先）
+dbg.enterGradeState(gradeIds[gradeIds.length - 1]);
+const s6 = dbg.sentOrder('my') || [];
+assert.ok(s6.length > 0, '六年级应收 to 到例句');
+const seen6 = [];
+s6.forEach((o) => { if (seen6[seen6.length - 1] !== o.bookId) seen6.push(o.bookId); });
+assert.strictEqual(seen6[0], gradeIds[gradeIds.length - 1], '六年级的第一批应是本册（' + gradeIds[gradeIds.length - 1] + '），实际 ' + seen6[0]);
+const d6 = seen6.map((b) => Math.abs(rankOf(b) - (gradeIds.length - 1)));
+for (let i = 1; i < d6.length; i++) assert.ok(d6[i] >= d6[i - 1], '六年级应按离本册由近到远排，实际 ' + seen6.join(','));
+
+dbg.enterGradeState(gradeIds[2]);
+const s4 = dbg.sentOrder('my') || [];
+const seen4 = [];
+s4.forEach((o) => { if (seen4[seen4.length - 1] !== o.bookId) seen4.push(o.bookId); });
+assert.strictEqual(seen4[0], gradeIds[2], '四年级第一批应是本册，实际 ' + seen4[0]);
+const d4 = seen4.map((b) => Math.abs(rankOf(b) - 2));
+for (let i = 1; i < d4.length; i++) assert.ok(d4[i] >= d4[i - 1], '四年级应按离本册由近到远排，实际 ' + seen4.join(','));
+// 同距离时低册在前：四年级的 3 必须在 5 之前（若两者都有）
+const i3 = seen4.indexOf(gradeIds[1]);
+const i5 = seen4.indexOf(gradeIds[4]);
+if (i3 >= 0 && i5 >= 0) assert.ok(i3 < i5, '四年级应把「' + gradeIds[1] + '」排在「' + gradeIds[4] + '」前面，实际 ' + seen4.join(','));
 
 // 弹层出处和词典第三行用同一套写法（都走 shortGrade + chapterLabelEn）：三上 · Unit 1 Greetings
 // 例句已覆盖多册，出处要跟着词所属的册走（三下 / 四上 …），不能统一写成三上
@@ -283,4 +338,4 @@ allWords.forEach((pair) => {
   });
 })();
 
-console.log('SENTENCES_OK total=' + checked + ' units=' + Object.keys(SENT).length);
+console.log('SENTENCES_OK total=' + checked + ' units=' + Object.keys(SENT).filter(function (b) { return String(b).charAt(0) !== 'p'; }).length);

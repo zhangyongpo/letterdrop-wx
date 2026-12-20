@@ -35,10 +35,48 @@ const MODE_ORDER = ['spell', 'review', 'match', 'link', 'dictation', 'minpair', 
 // 字母级玩法标识（不按单词记，单独统计局数与得分）
 const LETTER_GAMES = { drop: '找字母', dot: '字母点点' };
 
-// 内存态：{ wrong: { "g3:apple": { en, cn, grade, n } }, stats: { practice, correct, activeDays },
-//            days: { "2026-12-17": { p, c, ws, m, nw } }, streak: { last: "2026-12-17", days: 3 },
-//            known: { "g3:apple": 1 } }
-let data = load();
+// 分模块学习时长只认已知标识（单词玩法 8 种 + 字母玩法 2 种），其它一律只算进总时长
+function modeKey(mode) {
+  const k = String(mode || '');
+  return (MODES[k] || LETTER_GAMES[k]) ? k : '';
+}
+
+// 内存态分两层：
+//   root = { v:2, tbs:{ joinin:{...}, pep:{...} } }   落盘的就是它
+//   data = root.tbs[curTb]                            当前教材那一份，下面所有函数只认 data
+// 这样切教材只是换一次 data 的引用，读写逻辑一行都不用改。
+let root = loadRoot();
+let curTb = 'joinin';
+let data = root.tbs[curTb];
+
+// 切教材：先把待写内容落盘，再换到另一套书的记录（没有就建空分支）。
+function setTextbook(tb) {
+  const k = String(tb || '').trim() || 'joinin';
+  if (k === curTb) return curTb;
+  flush();
+  if (!root.tbs[k]) root.tbs[k] = blankBranch();
+  curTb = k;
+  data = root.tbs[k];
+  return curTb;
+}
+
+function currentTextbook() { return curTb; }
+
+// 老版本把字母玩法的最高分/上次得分单独存了 4 个键（不分教材）。这里一次性搬进
+// joinin 分支（老用户都是外研），之后只认 progress 里的 best / last。
+(function migrateLetterScores() {
+  const b = root.tbs.joinin.stats;
+  [['drop', 'letterdrop_best', 'letterdrop_last'], ['dot', 'letterdot_best', 'letterdot_last']]
+    .forEach(function (pair) {
+      const kind = pair[0];
+      try {
+        const bv = Number(adapter.getStorageSync(pair[1]) || 0);
+        const lv = Number(adapter.getStorageSync(pair[2]) || 0);
+        if (!b.best[kind] && bv > 0) b.best[kind] = bv;
+        if (!b.last[kind] && lv > 0) b.last[kind] = lv;
+      } catch (e) {}
+    });
+})();
 
 // ---------- 日期工具 ----------
 function dayKey(d) {
@@ -61,110 +99,149 @@ function blankLetters() {
 }
 
 function blankDay() {
-  return { p: 0, c: 0, ws: {}, m: {}, nw: {}, dur: 0, lg: blankLetters() };
+  return { p: 0, c: 0, ws: {}, m: {}, nw: {}, dur: 0, dm: {}, lg: blankLetters() };
 }
 
-function blank() {
+// 一套教材的学习记录分支。全部用户数据都以「教材」为最高维度：
+// 外研 Join In 与人教 PEP 各存一份，切教材就是切分支，互不影响（正常用户只学一套，
+// 切过去看到的是自己在那套书里的进度，而不是把两套书混在一起算）。
+function blankBranch() {
   return {
     wrong: {},
-    stats: { practice: 0, correct: 0, activeDays: 0, durationSec: 0, dropGames: 0, dotGames: 0 },
+    stats: {
+      practice: 0, correct: 0, activeDays: 0, durationSec: 0, dropGames: 0, dotGames: 0,
+      best: { drop: 0, dot: 0 },   // 字母玩法历史最高分（drop=找字母 / dot=字母点点）
+      last: { drop: 0, dot: 0 }    // 上一局得分，结算页显示「比上次 ±N」
+    },
     days: {}, streak: { last: '', days: 0 }, known: {},
     stars: {}                 // 单元最佳星级：'g3|u1' → 1..3（0/缺失 = 还没评过）
   };
 }
 
-function load() {
+// 落盘根：{ v:2, tbs:{ joinin:{...}, pep:{...} } }
+function blankRoot() {
+  return { v: 2, tbs: { joinin: blankBranch() } };
+}
+
+// 把一盘旧格式/半损坏的分支对象洗成合法结构（老数据缺字段一律补默认，不写迁移脚本）
+function normalizeBranch(obj) {
+  if (!obj || typeof obj !== 'object') return blankBranch();
+  const days = {};
+  if (obj.days && typeof obj.days === 'object') {
+    Object.keys(obj.days).forEach((k) => {
+      const d = obj.days[k];
+      if (!d || typeof d !== 'object') return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      const m = {};
+      if (d.m && typeof d.m === 'object') {
+        Object.keys(d.m).forEach((mode) => {
+          const mm = d.m[mode];
+          if (!mm || typeof mm !== 'object') return;
+          m[mode] = { p: Number(mm.p) || 0, c: Number(mm.c) || 0 };
+        });
+      }
+      const lgRaw = d.lg && typeof d.lg === 'object' ? d.lg : {};
+      const lg = {};
+      Object.keys(LETTER_GAMES).forEach((kind) => {
+        const x = lgRaw[kind];
+        if (!x || typeof x !== 'object') return;
+        lg[kind] = { n: Number(x.n) || 0, s: Number(x.s) || 0, b: Number(x.b) || 0 };
+      });
+      // 分模块学习时长（秒）：{spell:120, match:60, drop:45 ...}；老数据没有，补空对象
+      const dm = {};
+      if (d.dm && typeof d.dm === 'object') {
+        Object.keys(d.dm).forEach((mode) => {
+          const v = Math.round(Number(d.dm[mode]) || 0);
+          if (v > 0) dm[mode] = v;
+        });
+      }
+      days[k] = {
+        p: Number(d.p) || 0,
+        c: Number(d.c) || 0,
+        ws: (d.ws && typeof d.ws === 'object') ? d.ws : {},
+        m: m,
+        nw: (d.nw && typeof d.nw === 'object') ? d.nw : {},
+        dur: Number(d.dur) || 0,
+        dm: dm,
+        lg: lg
+      };
+    });
+  }
+  const known = {};
+  if (obj.known && typeof obj.known === 'object') {
+    Object.keys(obj.known).forEach((k) => { known[k] = 1; });
+  }
+  const st = obj.streak || {};
+  // 错词兼容：老数据没有 due / step，补默认（due=今天=立即可复习，step=0）。
+  const wrong = {};
+  if (obj.wrong && typeof obj.wrong === 'object') {
+    Object.keys(obj.wrong).forEach((k) => {
+      const w = obj.wrong[k];
+      if (!w || typeof w !== 'object') return;
+      wrong[k] = {
+        en: String(w.en || ''),
+        cn: String(w.cn || w.en || ''),
+        grade: String(w.grade || ''),
+        n: Number(w.n) || 1,
+        // 允许 step == len：表示全部间隔已走完、下次答对即毕业；夹到 len-1 会永远无法毕业
+        step: Math.max(0, Math.min(REVIEW_STEPS.length, Number(w.step) || 0)),
+        due: /^\d{4}-\d{2}-\d{2}$/.test(w.due) ? w.due : dayKey()
+      };
+    });
+  }
+  const statObj = obj.stats || {};
+  const activeDays = (statObj.activeDays != null)
+    ? (Number(statObj.activeDays) || 0)
+    : Object.keys(days).length;   // 老数据没有该字段：先用已有按天记录天数兜底
+  // 星级：老版本没有这个字段，补空对象即可
+  const stars = {};
+  if (obj.stars && typeof obj.stars === 'object') {
+    Object.keys(obj.stars).forEach((k) => {
+      const v = Math.floor(Number(obj.stars[k]) || 0);
+      if (v >= 1 && v <= 3) stars[k] = v;
+    });
+  }
+  const bestObj = (statObj.best && typeof statObj.best === 'object') ? statObj.best : {};
+  const lastObj = (statObj.last && typeof statObj.last === 'object') ? statObj.last : {};
+  return {
+    wrong: wrong,
+    stats: {
+      practice: Number(statObj.practice) || 0,
+      correct: Number(statObj.correct) || 0,
+      activeDays: activeDays,
+      durationSec: Number(statObj.durationSec) || 0,
+      dropGames: Number(statObj.dropGames) || 0,
+      dotGames: Number(statObj.dotGames) || 0,
+      best: { drop: Number(bestObj.drop) || 0, dot: Number(bestObj.dot) || 0 },
+      last: { drop: Number(lastObj.drop) || 0, dot: Number(lastObj.dot) || 0 }
+    },
+    days: days,
+    streak: { last: String(st.last || ''), days: Number(st.days) || 0 },
+    known: known,
+    stars: stars
+  };
+}
+
+// 读盘。根里没有 tbs（老版本只有一份记录）→ 整体归入默认教材 joinin。
+function loadRoot() {
+  let obj = null;
   try {
     const raw = adapter.getStorageSync(STORE_KEY);
-    if (!raw) return blank();
-    const obj = (typeof raw === 'string') ? JSON.parse(raw) : raw;
-    if (!obj || typeof obj !== 'object') return blank();
-    // 老版本没有 days / streak / m / nw / known，这里补默认值即可，不需要迁移脚本
-    const days = {};
-    if (obj.days && typeof obj.days === 'object') {
-      Object.keys(obj.days).forEach((k) => {
-        const d = obj.days[k];
-        if (!d || typeof d !== 'object') return;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
-        const m = {};
-        if (d.m && typeof d.m === 'object') {
-          Object.keys(d.m).forEach((mode) => {
-            const mm = d.m[mode];
-            if (!mm || typeof mm !== 'object') return;
-            m[mode] = { p: Number(mm.p) || 0, c: Number(mm.c) || 0 };
-          });
-        }
-        const lgRaw = d.lg && typeof d.lg === 'object' ? d.lg : {};
-        const lg = {};
-        Object.keys(LETTER_GAMES).forEach((kind) => {
-          const x = lgRaw[kind];
-          if (!x || typeof x !== 'object') return;
-          lg[kind] = { n: Number(x.n) || 0, s: Number(x.s) || 0, b: Number(x.b) || 0 };
-        });
-        days[k] = {
-          p: Number(d.p) || 0,
-          c: Number(d.c) || 0,
-          ws: (d.ws && typeof d.ws === 'object') ? d.ws : {},
-          m: m,
-          nw: (d.nw && typeof d.nw === 'object') ? d.nw : {},
-          dur: Number(d.dur) || 0,
-          lg: lg
-        };
-      });
-    }
-    const known = {};
-    if (obj.known && typeof obj.known === 'object') {
-      Object.keys(obj.known).forEach((k) => { known[k] = 1; });
-    }
-    const st = obj.streak || {};
-    // 错词兼容：老数据没有 due / step，补默认（due=今天=立即可复习，step=0）。
-    const wrong = {};
-    if (obj.wrong && typeof obj.wrong === 'object') {
-      Object.keys(obj.wrong).forEach((k) => {
-        const w = obj.wrong[k];
-        if (!w || typeof w !== 'object') return;
-        wrong[k] = {
-          en: String(w.en || ''),
-          cn: String(w.cn || w.en || ''),
-          grade: String(w.grade || ''),
-          n: Number(w.n) || 1,
-          // 允许 step == len：表示全部间隔已走完、下次答对即毕业；夹到 len-1 会永远无法毕业
-          step: Math.max(0, Math.min(REVIEW_STEPS.length, Number(w.step) || 0)),
-          due: /^\d{4}-\d{2}-\d{2}$/.test(w.due) ? w.due : dayKey()
-        };
-      });
-    }
-    const statObj = obj.stats || {};
-    const activeDays = (statObj.activeDays != null)
-      ? (Number(statObj.activeDays) || 0)
-      : Object.keys(days).length;   // 老数据没有该字段：先用已有按天记录天数兜底
-    // 星级：老版本没有这个字段，补空对象即可
-    const stars = {};
-    if (obj.stars && typeof obj.stars === 'object') {
-      Object.keys(obj.stars).forEach((k) => {
-        const v = Math.floor(Number(obj.stars[k]) || 0);
-        if (v >= 1 && v <= 3) stars[k] = v;
-      });
-    }
-    return {
-      wrong: wrong,
-      stats: {
-        practice: Number(statObj.practice) || 0,
-        correct: Number(statObj.correct) || 0,
-        activeDays: activeDays,
-        durationSec: Number(statObj.durationSec) || 0,
-        dropGames: Number(statObj.dropGames) || 0,
-        dotGames: Number(statObj.dotGames) || 0
-      },
-      days: days,
-      streak: { last: String(st.last || ''), days: Number(st.days) || 0 },
-      known: known,
-      stars: stars
-    };
+    obj = raw ? ((typeof raw === 'string') ? JSON.parse(raw) : raw) : null;
   } catch (e) {
-    return blank();
+    obj = null;
   }
+  if (!obj || typeof obj !== 'object') return blankRoot();
+  const root = { v: 2, tbs: {} };
+  if (obj.tbs && typeof obj.tbs === 'object') {
+    Object.keys(obj.tbs).forEach((k) => { root.tbs[k] = normalizeBranch(obj.tbs[k]); });
+  } else {
+    root.tbs.joinin = normalizeBranch(obj);
+  }
+  if (!root.tbs.joinin) root.tbs.joinin = blankBranch();
+  return root;
 }
+
 
 // ---- 落盘 ----
 // 原来每次记录都 JSON.stringify(data) + setStorageSync：后者是同步阻塞 API，
@@ -182,7 +259,7 @@ function writeNow() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   saveCount += 1;
   try {
-    adapter.setStorageSync(STORE_KEY, JSON.stringify(data));
+    adapter.setStorageSync(STORE_KEY, JSON.stringify(root));
     saveDirty = false;
   } catch (e) {
     // 存储失败不影响游戏进行：保留脏标记，下一次记录会重新排一次写盘
@@ -379,6 +456,7 @@ function recordGame(kind, score) {
   g.n += 1;
   g.s += sc;
   if (sc > (g.b || 0)) g.b = sc;
+  touchLetterBest(kd, sc, true);
   if (kd === 'drop') data.stats.dropGames = (Number(data.stats.dropGames) || 0) + 1;
   else data.stats.dotGames = (Number(data.stats.dotGames) || 0) + 1;
   touchStreak();
@@ -386,14 +464,70 @@ function recordGame(kind, score) {
   return d;
 }
 
+// 字母玩法的历史最高分 / 上一局得分（都只看当前教材这一份记录）
+function letterBest(kind) {
+  const kd = LETTER_GAMES[kind] ? kind : 'drop';
+  const b = data.stats && data.stats.best;
+  return Number((b && b[kd]) || 0) || 0;
+}
+
+function letterLast(kind) {
+  const kd = LETTER_GAMES[kind] ? kind : 'drop';
+  const l = data.stats && data.stats.last;
+  return Number((l && l[kd]) || 0) || 0;
+}
+
+// 局内破纪录就立刻刷新（不等结算）：只写最高分，不动局数与当天统计。
+// writeNow=true 时由调用方负责落盘（recordGame 已统一 save()）。
+function touchLetterBest(kind, score, skipSave) {
+  const kd = LETTER_GAMES[kind] ? kind : 'drop';
+  const sc = Math.max(0, Math.round(Number(score) || 0));
+  if (!data.stats.best) data.stats.best = { drop: 0, dot: 0 };
+  if (!data.stats.last) data.stats.last = { drop: 0, dot: 0 };
+  if (sc > (Number(data.stats.best[kd]) || 0)) data.stats.best[kd] = sc;
+  data.stats.last[kd] = sc;
+  if (!skipSave) save();
+  return data.stats.best[kd];
+}
+
 // 累加学习时长（秒，按秒取整；调用方负责只在实际练习时累计）。
 // 超过 0 秒才算一次学习活动：会建当天记录、推进连续天数并写盘。
-function addDuration(sec) {
+// mode 可选：给了合法玩法标识（MODES / LETTER_GAMES 里的 key）时，同时记进当天的分模块时长。
+// 返回当天总秒数（与老调用一致，不改返回值语义）。
+function addDuration(sec, mode) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
   if (!s) return 0;
   const d = touchDay();
   d.dur = (Number(d.dur) || 0) + s;
   data.stats.durationSec = (Number(data.stats.durationSec) || 0) + s;
+  const k = modeKey(mode);
+  if (k) {
+    if (!d.dm || typeof d.dm !== 'object') d.dm = {};
+    d.dm[k] = (Number(d.dm[k]) || 0) + s;
+  }
+  touchStreak();
+  save();
+  return d.dur;
+}
+
+// 批量累加：map = {spell:12, match:3}，一次写盘（离开练习页时把多个模块的零头一起结算）
+function addDurations(map) {
+  if (!map || typeof map !== 'object') return 0;
+  const keys = Object.keys(map).filter((k) => Math.round(Number(map[k]) || 0) > 0);
+  if (!keys.length) return 0;
+  const d = touchDay();
+  if (!d.dm || typeof d.dm !== 'object') d.dm = {};
+  let sum = 0;
+  keys.forEach((mode) => {
+    const s = Math.max(0, Math.round(Number(map[mode]) || 0));
+    if (!s) return;
+    sum += s;
+    d.dur = (Number(d.dur) || 0) + s;
+    data.stats.durationSec = (Number(data.stats.durationSec) || 0) + s;
+    const k = modeKey(mode);
+    if (k) d.dm[k] = (Number(d.dm[k]) || 0) + s;
+  });
+  if (!sum) return 0;
   touchStreak();
   save();
   return d.dur;
@@ -452,13 +586,14 @@ function lettersOfDay(d) {
   return out;
 }
 
-// 某一个日期那格的汇总（byMode 为各类玩法练习次数/正确率，newWords 为当日新答对的词数，
-// duration 为学习秒数，letters 为字母玩法局数/得分，letterGames 为当日字母玩法总局数）
+// 某一个日期那格的汇总（byMode 为各类玩法练习次数/正确率，byModeDur 为各类玩法学习秒数，
+// newWords 为当日新答对的词数，duration 为学习秒数，letters 为字母玩法局数/得分，
+// letterGames 为当日字母玩法总局数）
 function daySummary(key) {
   const d = data.days[key];
   if (!d) {
     return {
-      day: key, words: 0, practice: 0, correct: 0, acc: 0, newWords: 0, byMode: {},
+      day: key, words: 0, practice: 0, correct: 0, acc: 0, newWords: 0, byMode: {}, byModeDur: {},
       duration: 0, letters: blankLetters(), letterGames: 0
     };
   }
@@ -470,6 +605,12 @@ function daySummary(key) {
     const c = Number(x.c) || 0;
     byMode[k] = { p: p, c: c, acc: p > 0 ? Math.round(c * 100 / p) : 0 };
   });
+  const byModeDur = {};
+  const dm = d.dm || {};
+  Object.keys(dm).forEach((k) => {
+    const v = Math.round(Number(dm[k]) || 0);
+    if (v > 0) byModeDur[k] = v;
+  });
   const letters = lettersOfDay(d);
   return {
     day: key,
@@ -479,6 +620,7 @@ function daySummary(key) {
     acc: (d.p > 0) ? Math.round((d.c || 0) * 100 / d.p) : 0,
     newWords: Object.keys(d.nw || {}).length,
     byMode: byMode,
+    byModeDur: byModeDur,
     duration: Number(d.dur) || 0,
     letters: letters,
     letterGames: letters.drop.n + letters.dot.n
@@ -536,21 +678,27 @@ function recordStars(grade, chapterId, stars) {
 }
 
 function clearAll() {
-  data = blank();
+  // 清掉每一套教材的记录：家长点「清除学习记录」期望的是全部清空
+  root = blankRoot();
+  curTb = 'joinin';
+  data = root.tbs.joinin;
   // 重置必须立刻落盘：若走 800ms 合并窗口，期间杀进程会「清了又回来」
   saveDirty = true;
   writeNow();
 }
 
-// 供自检/测试注入重置内存态（不写盘）
-function _reset() { data = blank(); }
+// 供自检/测试注入重置内存态（不写盘）：只重置当前教材分支
+function _reset() { root.tbs[curTb] = blankBranch(); data = root.tbs[curTb]; }
 function _dump() { return JSON.parse(JSON.stringify(data)); }
+function _dumpRoot() { return JSON.parse(JSON.stringify(root)); }
 
 module.exports = {
-  record, recordCorrect, recordWrong, recordFlash, recordMinPair, recordGame, addDuration,
+  record, recordCorrect, recordWrong, recordFlash, recordMinPair, recordGame, addDuration, addDurations,
   getWrongWords, getMpWrongWords, getDueWords, getReviewSummary, getStats, unitMastery,
   getToday, getStreak, getRecent, daySummary,
   unitStars, recordStars,
-  clearAll, flush, saveStats, _discard, _reset, _dump, dayKey, shiftDay,
+  letterBest, letterLast, touchLetterBest,
+  setTextbook, currentTextbook,
+  clearAll, flush, saveStats, _discard, _reset, _dump, _dumpRoot, dayKey, shiftDay,
   STORE_KEY, KEEP_DAYS, REVIEW_STEPS, MODES, MODE_ORDER, LETTER_GAMES
 };

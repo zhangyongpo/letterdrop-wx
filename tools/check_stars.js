@@ -82,7 +82,9 @@ test('单元最佳星级：只升不降，且立刻落盘', () => {
   // 落盘：直接看 storage（recordStars 内部已排 save，flush 前先看内容）
   progress.flush();
   const raw = JSON.parse(store[progress.STORE_KEY]);
-  assert.strictEqual(raw.stars['g3|u1'], 3, '星级应写进存档');
+  // 存档按教材分分支：默认教材 joinin
+  const branch = (raw.tbs && raw.tbs.joinin) ? raw.tbs.joinin : raw;
+  assert.strictEqual(branch.stars['g3|u1'], 3, '星级应写进存档');
 });
 
 test('老存档没有 stars 字段：读进来不崩，星级从 0 起', () => {

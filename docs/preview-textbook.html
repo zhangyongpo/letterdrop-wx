@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>教材版本入口预览</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#f4efe7; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding:34px 40px 40px; color:#5a2d00;
+  }
+  h1 { font-size:26px; font-weight:600; letter-spacing:.5px; }
+  .sub { font-size:14px; color:#a06a33; margin-top:8px; }
+  .row { display:flex; gap:38px; margin-top:26px; align-items:flex-start; }
+  .col { width:375px; flex:0 0 375px; }
+  .cap { font-size:14px; color:#8a5a2b; margin-bottom:10px; text-align:center; }
+  .cap b { color:#c85a0c; }
+
+  /* 手机屏幕 */
+  .phone {
+    width:375px; height:730px; border-radius:26px; overflow:hidden; position:relative;
+    background:linear-gradient(180deg,#fff3e0 0%,#ffe0b2 100%);
+    box-shadow:0 8px 26px rgba(120,70,20,.16);
+  }
+  .gear {
+    position:absolute; left:14px; top:14px; width:42px; height:42px; border-radius:21px;
+    background:rgba(255,255,255,.82); border:1.5px solid rgba(255,122,24,.45);
+    display:flex; align-items:center; justify-content:center; font-size:19px; color:#ff7a18;
+  }
+  .title { position:absolute; left:0; right:0; top:42px; text-align:center; font-size:35px; color:#5a2d00; }
+  .subtitle { position:absolute; left:0; right:0; top:90px; text-align:center; font-size:15px; color:#8a5a2b; }
+
+  .today { position:absolute; left:16px; top:112px; width:343px; height:44px; border-radius:12px;
+    background:rgba(255,255,255,.95); border:1.5px solid rgba(255,122,24,.18);
+    display:flex; align-items:center; justify-content:space-between; padding:0 14px; }
+  .today .n { font-size:16px; font-weight:600; color:#c85a0c; }
+  .today .v { font-size:13px; color:#b99274; }
+
+  .lbl { position:absolute; left:20px; width:335px; font-size:13px; color:#a06a33; }
+  .lbl .r { position:absolute; right:0; color:#b99274; font-size:12px; }
+
+  .tile { position:absolute; height:65px; border-radius:14px; background:rgba(255,255,255,.82);
+    border:1.5px solid rgba(255,122,24,.45); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; }
+  .tile .t { font-size:17px; color:#c85a0c; }
+  .tile .s { font-size:12px; color:#b99274; margin-top:3px; }
+
+  /* 版本 chip */
+  .tbchip {
+    position:absolute; height:24px; white-space:nowrap; border-radius:12px; background:rgba(255,255,255,.9);
+    border:1.2px solid rgba(255,122,24,.45); display:flex; align-items:center;
+    gap:5px; padding:0 8px; font-size:12.5px; color:#c85a0c;
+  }
+  .tbchip .ar { width:0; height:0; border-left:3.5px solid transparent; border-right:3.5px solid transparent;
+    border-top:4.5px solid #c85a0c; margin-top:2px; }
+
+  .chips { position:absolute; left:16px; display:flex; gap:6px; }
+  .chip { width:52px; height:32px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+    font-size:13px; background:rgba(255,255,255,.82); border:1.5px solid rgba(255,122,24,.45); color:#8a5a2b; }
+  .chip.on { background:#ff7a18; border:none; color:#fff; }
+
+  .unit { position:absolute; height:65px; border-radius:14px; background:#ff7a18;
+    display:flex; flex-direction:column; justify-content:center; padding:0 14px; color:#fff; }
+  .unit .u1 { font-size:12px; opacity:.82; }
+  .unit .u2 { font-size:17px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .dict { position:absolute; left:16px; width:343px; height:56px; border-radius:14px;
+    background:rgba(255,255,255,.82); border:1.5px solid rgba(255,122,24,.45);
+    display:flex; align-items:center; justify-content:space-between; padding:0 16px; }
+  .dict .d1 { font-size:17px; color:#c85a0c; }
+  .dict .d2 { font-size:12px; color:#b99274; }
+
+  /* 遮罩 + 面板 */
+  .mask { position:absolute; inset:0; background:rgba(40,20,0,.45); }
+  .panel { position:absolute; left:8px; right:8px; top:150px; border-radius:20px;
+    background:#fffaf3; padding:16px 10px 14px; box-shadow:0 10px 30px rgba(60,30,0,.25); }
+  .panel h2 { text-align:center; font-size:20px; color:#5a2d00; font-weight:600; }
+  .panel .p2 { text-align:center; font-size:13px; color:#b99274; margin-top:6px; }
+  .vcard { margin:12px 8px 0; height:92px; border-radius:14px; padding:0 16px; position:relative;
+    display:flex; flex-direction:column; justify-content:center; }
+  .vcard .n { font-size:20px; }
+  .vcard .d { font-size:12.5px; margin-top:6px; }
+  .vcard .r { font-size:12.5px; margin-top:3px; }
+  .vcard .st { position:absolute; right:14px; top:16px; font-size:12px; }
+  .vcard.on { background:#ff7a18; color:#fff; }
+  .vcard.on .d, .vcard.on .r { color:rgba(255,255,255,.88); }
+  .vcard.off { background:rgba(255,243,230,.96); border:1.5px solid rgba(255,122,24,.45); color:#5a2d00; }
+  .vcard.off .d, .vcard.off .r { color:#b99274; }
+  .vcard.off .st { color:#b0b0b0; }
+  .cancel { margin:18px 8px 4px; height:40px; border-radius:14px; background:rgba(255,243,230,.96);
+    border:1.5px solid rgba(120,80,40,.3); display:flex; align-items:center; justify-content:center;
+    font-size:15px; color:#8a5a2b; }
+
+  /* 设置页 */
+  .sblock { position:absolute; left:16px; width:343px; height:112px; border-radius:14px;
+    background:rgba(255,255,255,.95); border:1.5px solid rgba(255,122,24,.18); }
+  .sblock .sn { position:absolute; left:16px; top:16px; font-size:20px; color:#5a2d00; }
+  .sblock .sh { position:absolute; left:16px; top:44px; font-size:13px; color:#b99274; }
+  .sblock .opts { position:absolute; left:14px; right:14px; bottom:12px; display:flex; gap:8px; }
+  .sblock .opt { flex:1; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+    font-size:15px; background:rgba(255,243,230,.96); border:1.5px solid rgba(255,122,24,.45); color:#8a5a2b; }
+  .sblock .opt.on { background:#ff7a18; border:none; color:#fff; }
+  .half { position:absolute; height:52px; border-radius:14px; background:rgba(255,255,255,.95);
+    border:1.5px solid rgba(255,122,24,.45); padding:8px 14px; }
+  .half .h1 { font-size:16px; color:#5a2d00; }
+  .half .h2 { font-size:13px; color:#c85a0c; margin-top:3px; }
+  .half .h2d { font-size:13px; color:#b99274; margin-top:3px; }
+  .reset { position:absolute; left:16px; width:343px; height:44px; border-radius:14px;
+    background:rgba(255,255,255,.95); border:2px solid rgba(120,80,40,.35);
+    display:flex; align-items:center; justify-content:center; font-size:20px; color:#8a5a2b; }
+
+  .notes { margin-top:26px; font-size:13.5px; color:#7a4a1e; line-height:1.9; }
+  .notes b { color:#c85a0c; }
+</style>
+</head>
+<body>
+  <h1>教材版本入口 · 三屏预览</h1>
+  <div class="sub">375×812 逻辑像素，颜色与字号取自 game.js 现有常量</div>
+
+  <div class="row">
+    <!-- 1. 首页 -->
+    <div class="col">
+      <div class="cap">① 首页：<b>拼单词行右侧</b>多了版本 chip</div>
+      <div class="phone">
+        <div class="gear">⚙</div>
+        <div class="title">字母拼拼</div>
+        <div class="subtitle">找字母 · 选单元拼单词</div>
+
+        <div class="today">
+          <div><span class="n">今日学习</span></div>
+          <div class="v">12 词 · 连续 3 天</div>
+        </div>
+
+        <div class="lbl" style="top:168px;">找字母<span class="r">最高 42 / 30</span></div>
+        <div class="tile" style="left:16px; top:192px; width:169px;"><div class="t">字母掉落</div><div class="s">抢点</div></div>
+        <div class="tile" style="left:190px; top:192px; width:169px;"><div class="t">字母点点</div><div class="s">清屏</div></div>
+
+        <div class="lbl" style="top:277px;">拼单词
+          <div class="tbchip" style="left:238px; top:-2px;">外研 Join In<span class="ar"></span></div>
+        </div>
+
+        <div class="chips" style="top:303px;">
+          <div class="chip on">三上</div><div class="chip">三下</div><div class="chip">四上</div>
+          <div class="chip">四下</div><div class="chip">五上</div><div class="chip">六上</div>
+        </div>
+
+        <div class="unit" style="left:16px; top:345px; width:169px;"><div class="u1">Unit 1</div><div class="u2">Greetings</div></div>
+        <div class="unit" style="left:190px; top:345px; width:169px;"><div class="u1">Unit 2</div><div class="u2">Colours</div></div>
+        <div class="unit" style="left:16px; top:421px; width:169px;"><div class="u1">Unit 3</div><div class="u2">Numbers…</div></div>
+        <div class="unit" style="left:190px; top:421px; width:169px;"><div class="u1">Unit 4</div><div class="u2">School…</div></div>
+        <div class="unit" style="left:16px; top:497px; width:169px;"><div class="u1">Unit 5</div><div class="u2">In the…</div></div>
+        <div class="unit" style="left:190px; top:497px; width:169px;"><div class="u1">Unit 6</div><div class="u2">Family</div></div>
+        <div class="unit" style="left:16px; top:573px; width:169px;"><div class="u1">全部</div><div class="u2">全部单元</div></div>
+        <div class="unit" style="left:190px; top:573px; width:169px;"><div class="u1">辨音</div><div class="u2">听音辨音</div></div>
+        <div class="dict" style="top:649px;"><div><div class="d1">词典</div></div><div class="d2">中英都能搜 · 共 944 词</div></div>
+      </div>
+    </div>
+
+    <!-- 2. 面板 -->
+    <div class="col">
+      <div class="cap">② 点 chip：<b>选择教材版本</b>面板</div>
+      <div class="phone">
+        <div class="gear">⚙</div>
+        <div class="title">字母拼拼</div>
+        <div class="subtitle">找字母 · 选单元拼单词</div>
+        <div class="today"><div><span class="n">今日学习</span></div><div class="v">12 词 · 连续 3 天</div></div>
+        <div class="lbl" style="top:168px;">找字母</div>
+
+        <div class="mask"></div>
+        <div class="panel">
+          <h2>选择教材版本</h2>
+          <div class="p2">换教材后年级与单元列表会跟着变</div>
+
+          <div class="vcard on">
+            <div class="n">外研 Join In</div>
+            <div class="d">剑桥 Join In 三年级起点 · 六册</div>
+            <div class="r">武汉及湖北部分地区</div>
+            <div class="st">正在使用</div>
+          </div>
+
+          <div class="vcard off">
+            <div class="n">人教 PEP</div>
+            <div class="d">人教 PEP 三年级起点 · 八册</div>
+            <div class="r">全国多数地区</div>
+            <div class="st">即将开放</div>
+          </div>
+
+          <div class="cancel">取消</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 设置页 -->
+    <div class="col">
+      <div class="cap">③ 设置页：教材版本 + 离线音频 <b>并排</b></div>
+      <div class="phone">
+        <div class="gear" style="font-size:17px;">←</div>
+        <div class="title" style="font-size:32px;">家长设置</div>
+        <div class="subtitle">点选项直接生效</div>
+
+        <div class="sblock" style="top:112px;">
+          <div class="sn">音量</div><div class="sh">读字母与单词的声音大小</div>
+          <div class="opts"><div class="opt">静音</div><div class="opt">轻</div><div class="opt on">标准</div></div>
+        </div>
+        <div class="sblock" style="top:226px;">
+          <div class="sn">语速</div><div class="sh">发音快慢</div>
+          <div class="opts"><div class="opt">慢</div><div class="opt on">标准</div><div class="opt">快</div></div>
+        </div>
+        <div class="sblock" style="top:340px;">
+          <div class="sn">拼读节奏</div><div class="sh">逐字母拼读时字母间的停顿</div>
+          <div class="opts"><div class="opt">舒缓</div><div class="opt on">标准</div><div class="opt">紧凑</div></div>
+        </div>
+        <div class="sblock" style="top:454px;">
+          <div class="sn">护眼模式</div><div class="sh">护眼柔绿，黑白如纸</div>
+          <div class="opts"><div class="opt on">关</div><div class="opt">护眼</div><div class="opt">黑白</div></div>
+        </div>
+
+        <div class="half" style="left:16px; top:576px; width:166px;">
+          <div class="h1">教材版本</div><div class="h2">外研 Join In ›</div>
+        </div>
+        <div class="half" style="left:193px; top:576px; width:166px;">
+          <div class="h1">离线音频</div><div class="h2d">已缓存 1 / 6 册</div>
+        </div>
+
+        <div class="reset" style="top:640px;">恢复默认</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    ① 版本 chip 高 24（是单元卡 65 的三分之一），弱化成"信息标签"而不是按钮；它跟着「拼单词」标签同一行，<b>不新增任何纵向空间</b>，年级条与单元网格的位置完全不变。<br>
+    ② 面板是覆盖层，点空白或「取消」都关；「即将开放」的版本点击只弹一句提示，不会真的切走。<br>
+    ③ 设置页原本要多加一整行，会把「恢复默认」顶出安全区；改成两枚半宽胶囊并排，总高只相当于原来一行（52）。
+  </div>
+</body>
+</html>

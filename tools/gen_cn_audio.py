@@ -36,7 +36,7 @@ import imageio_ffmpeg
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DUMP = os.path.join(ROOT, "tools", "dump_cn_audio_words.js")
 MANIFEST = os.path.join(ROOT, "data", "cn_audio.js")
-ALL_GRADES = ["g3", "g3b", "g4", "g4b", "g5", "g6"]
+ALL_GRADES = ["g3", "g3b", "g4", "g4b", "g5", "g6", "p3", "p3b", "p4", "p4b", "p5", "p6"]
 
 VOICE = "zh-CN-XiaoxiaoNeural"
 RATE = "+0%"

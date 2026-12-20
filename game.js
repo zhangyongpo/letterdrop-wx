@@ -21,7 +21,7 @@ const {
   announceLetter, announceWord, speakWord, unlockAudio,
   speakSequence, stopSpeakSequence, stopAllAudio, applyAudioSettings, setFallbackNotifier,
   setGrade, isGradeReady, loadGradeAudio,
-  PACK_GRADES, PACK_MB, isPacked, packedList, packedMb, totalMb
+  PACK_GRADES, PACK_MB, isPacked, packedList, packedMb, totalMb, setPackScope, packGrades
 } = require('./utils/audio');
 const adapter = require('./platform/adapter');
 const { buildPath: linkBuildPath } = require('./utils/link');
@@ -36,7 +36,12 @@ const MIN_PAIRS = require('./data/minimal_pairs');   // 最小对立对清单（
 const SPELL_FONT = (typeof adapter.loadFont === 'function')
   ? adapter.loadFont('assets/fonts/andika.ttf')
   : null;
-const { BOOKS, GRADES } = require('./data/book_index');
+const { BOOKS, GRADES: JOININ_GRADES } = require('./data/book_index');
+const textbook = require('./utils/textbook');   // 当前教材版本（外研 Join In / 人教 PEP）
+
+// 当前教材版本的册次列表：外研六册或人教八册，由 applyTextbook 重建。
+// 其余代码一律读这个变量，不要直接读 book_index 的 GRADES。
+let GRADES = JOININ_GRADES;   // 下方 initTextbook() 会按本地存储的版本覆盖一次
 
 // 当前年级词库：六册教材（2024 审定外研剑桥 Join In 三起，三/四上+下册、五/六上）全部内置。
 // 切换年级时由 setCurrentGrade 重算以下三个 let 变量，其余代码在运行时读取，无需改调用点。
@@ -46,9 +51,22 @@ let SPELL_CHAPTERS = BOOK.chapters.concat(BOOK.all);
 // 六册发音 mp3 已全部生成并放入各册分包，所有章节（含 Plays）均开放，不再置灰。
 let SPELL_OPEN = BOOK.chapters.map((c) => c.id);
 
-// 记住首页选中的册（下次进来还是这本），键名独立于最高分
+// 记住首页选中的册（下次进来还是这本）。按教材分开记：外研记外研的册，人切记人教的册，
+// 切回来仍是各自上次停的那本，不会串到另一套书的册次上。
+function tbOfBookId(id) { return String(id || '').charAt(0) === 'p' ? 'pep' : 'joinin'; }
 function saveBook() {
-  adapter.setStorageSync('letterdrop_book', navBookId || currentGradeId);
+  const tb = textbook.current();
+  const out = {};
+  try {
+    const old = adapter.getStorageSync('letterdrop_book');
+    if (old && typeof old === 'object') {
+      Object.keys(old).forEach((k) => { if (old[k]) out[k] = old[k]; });
+    } else if (typeof old === 'string' && BOOKS[old]) {
+      out[tbOfBookId(old)] = old;      // 旧格式单值：按册次前缀归到对应教材
+    }
+  } catch (e) {}
+  if (navBookId && BOOKS[navBookId] && tbOfBookId(navBookId) === tb) out[tb] = navBookId;
+  try { adapter.setStorageSync('letterdrop_book', JSON.stringify(out)); } catch (e) {}
 }
 
 function setCurrentGrade(id) {
@@ -59,6 +77,61 @@ function setCurrentGrade(id) {
   chapterScrollY = 0;
   setGrade(currentGradeId); // 切换 audio.js 的发音查找年级
 }
+
+// 按 id 取教材版本（缺省回第一个），切版本时统一走这里拿卡片信息
+function textbookById(id) {
+  const list = textbook.list();
+  return list.find((t) => t.id === id) || list[0];
+}
+
+// 按教材版本重建 GRADES：两套版本各六册，册次 id 前缀不同（外研 g / 人教 p）。
+// 切版本是低频操作，但整整换一套书，首页年级条、年级页、离线音频页都要跟着变，
+// 统一走这里，别在各处零散判断。
+function gradesOfTextbook(id) {
+  const t = textbookById(id);
+  return t.grades ? t.grades : JOININ_GRADES;
+}
+
+function applyTextbook(id, silent) {
+  const t = textbookById(id);
+  if (!textbook.set(id)) {
+    if (!silent) showToast(t.name + ' 词库整理中，下一版开放');
+    return false;
+  }
+  GRADES = gradesOfTextbook(id);
+  syncPackScope();
+  // 换成另一套书 = 换成另一份学习记录（错词本、今日成果、连击、星级、字母最高分都各算各的）
+  progress.setTextbook(textbook.current());
+  best = progress.letterBest('drop');
+  dotBest = progress.letterBest('dot');
+  lastDropScore = progress.letterLast('drop');
+  lastDotScore = progress.letterLast('dot');
+  // 换教材等于换了一整套书：选中册回到第一册，年级条与首页滚动都归位
+  navBookId = null;
+  gradeScrollY = 0;
+  navScrollY = 0;
+  navBookScrollX = 0;
+  const first = GRADES[0] ? GRADES[0].id : 'g3';
+  setCurrentGrade(first);
+  saveBook();
+  // 词典页的词表缓存是按「当前这套书」建的，换书必须作废，否则会继续显示上一套书的词
+  lexAllCache = null;
+  lexRows = [];
+  lexQuery = '';
+  return true;
+}
+
+// 家长设置里的「离线音频」只列当前教材真正有发音的册：
+// 外研六册都在；人教本版只有三上 / 四上，其余四册 noAudio（没有分包可下，也不该占位）。
+function syncPackScope() {
+  setPackScope(GRADES.filter((g) => !g.noAudio).map((g) => g.id));
+}
+
+// 启动时对齐：上次选的若不是默认版本，把 GRADES 换过来
+if (textbook.current() !== textbook.DEFAULT_ID) GRADES = gradesOfTextbook(textbook.current());
+// 学习记录也按教材分支：外研 / 人教各一份，切版本就是切这份数据
+progress.setTextbook(textbook.current());
+syncPackScope();
 
 // 字母徽标配色（彩色圆角方块，白字）
 // 字母色盘：8 个色相，统一在同一明度（HSL l≈56%），避免有的刺眼有的发闷
@@ -146,9 +219,22 @@ function sentenceOf(bookId, en) {
   return typeof s === 'string' ? s : '';
 }
 
+// 册次 id → 教材版本 id（外研 joinin / 人教 pep）。两套书有同形词（orange、cold、coat），
+// 「例句 N」必须按教材分开算，否则人教用户会看到外研的句子混进来。
+let _bookTb = null;
+function bookTextbook(bookId) {
+  if (!_bookTb) {
+    _bookTb = new Map();
+    textbook.list().forEach((t) => {
+      (t.grades || []).forEach((g) => _bookTb.set(g.id, t.id));
+    });
+  }
+  return _bookTb.get(String(bookId || '')) || '';
+}
+
 // 反向索引：单词 → 用到它的句子（含它自己那句）。词典的「例句 N」和弹层都靠它。
 // 一个词不只在自己那句里出现（bird 也出现在 draw 的句子里），这才是「看用法」的价值。
-// 首次用到时建一次，944 句 × 平均 8 词 ≈ 7500 条，之后常驻。
+// 首次用到时建一次，1677 句 × 平均 8 词 ≈ 1.3 万条，之后常驻。
 //
 // 顺序必须显式排：低年级在前 → 教材章节在前 → 册内词表顺序。
 // 不能靠「对象键顺序恰好等于教材顺序」——sentences.js 哪天按字母序重排，展层顺序就会
@@ -164,6 +250,7 @@ function sentIndex() {
     const book = BOOKS[bookId];
     const bi = bookIds.indexOf(bookId);
     const bookIdx = bi < 0 ? 99 : bi;      // 认不出的册次排最后，不参与教材序
+    const tb = bookTextbook(bookId);       // 属于哪套教材，供「按教材分割」过滤
 
     // 词 → 所属章节：出处文案、章节序号、册内词序一次算好，弹层里不用再反查
     const chapOf = new Map();
@@ -188,7 +275,7 @@ function sentIndex() {
         let arr = idx.get(tk);
         if (!arr) { arr = []; idx.set(tk, arr); }
         arr.push({
-          bookId: bookId, head: head, sent: sent,
+          bookId: bookId, tb: tb, head: head, sent: sent,
           bookIdx: bookIdx, chapIdx: meta.chapIdx, wordIdx: meta.wordIdx, from: meta.from
         });
       });
@@ -206,10 +293,38 @@ function sentIndex() {
   return idx;
 }
 
-// 这个词一共出现在几句里。没例句的词返回 0，界面把药丸画成灰态。
+// 用到某词的全部句子，只留同一套教材的（外研词不混人教句，反之亦然）。
+// 不传 bookId 或认不出册次时退回全量，供自检按数据面核对。
+function sentListFor(bookId, en) {
+  const arr = sentIndex().get(String(en || '').toLowerCase()) || [];
+  const tb = bookTextbook(bookId);
+  return tb ? arr.filter((o) => o.tb === tb) : arr;
+}
+
+// 这个词在本教材一共出现在几句里。没例句的词返回 0，界面把药丸画成灰态。
 function sentenceCountFor(bookId, en) {
-  const arr = sentIndex().get(String(en || '').toLowerCase());
-  return arr ? arr.length : 0;
+  return sentListFor(bookId, en).length;
+}
+
+// 例句列表的顺序：以「学生当前在学的那册」为锚，越近的册越靠前。
+// 六年级：6 → 5 → 4 → 3 → 2；四年级：4 → 3 → 5 → 2 → 6（同距离时低册的那本先，已学过更该复习）。
+// 原来一律从三上往下排，六年级点开高频词先看到一堆一二年级句子的感觉正好相反。
+function sentBookRank(bookId) {
+  const i = GRADES.findIndex((g) => g.id === bookId);
+  return i < 0 ? 99 : i;
+}
+function sortSentByNear(arr, anchorId) {
+  const base = sentBookRank(anchorId || currentGradeId);
+  return arr.slice().sort((a, b) => {
+    const pa = sentBookRank(a.bookId);
+    const pb = sentBookRank(b.bookId);
+    const da = Math.abs(pa - base);
+    const db = Math.abs(pb - base);
+    if (da !== db) return da - db;
+    if (pa !== pb) return pa - pb;         // 同距离：低册（已学过的）先
+    if (a.chapIdx !== b.chapIdx) return a.chapIdx - b.chapIdx;
+    return a.wordIdx - b.wordIdx;
+  });
 }
 
 // 行尾「例句 N」药丸：橙描边 = 可点，和弹框里的「听发音」同一套视觉语言。
@@ -438,10 +553,10 @@ let appHidden = false;
 // 触摸前若发现 layoutState 与 state 不一致（状态刚切换、这一页还没画过），
 // 就先补画一帧再判定命中，避免点到上一页残留的按钮区域。
 let layoutState = null;
-let best = adapter.getStorageSync('letterdrop_best') || 0;
+let best = progress.letterBest('drop');            // 找字母历史最高分（按当前教材）
 // 上一局得分（两种玩法分开存），结算页用来显示「比上次 ±N」的进步
-let lastDropScore = Number(adapter.getStorageSync('letterdrop_last') || 0);
-let lastDotScore = Number(adapter.getStorageSync('letterdot_last') || 0);
+let lastDropScore = progress.letterLast('drop');
+let lastDotScore = progress.letterLast('dot');
 let score = 0;
 // 本局统计：开始时间、命中数、失误数（点错 + 漏掉），用于结算页正确率/用时
 let sessionStartMs = 0;
@@ -449,9 +564,11 @@ let sessionHits = 0;
 let sessionMisses = 0;
 let sessionPrevScore = 0;   // 进入本局时的「上次得分」，用于结算页算进步（本局已结束也能对比）
 let sessionRecorded = false; // 本局是否已写入学习记录（防 endGame 重复调用重复计数）
-// 学习时长累计：只在真实练习页面计时，每 15 秒落盘一次，离开练习页/切后台时把零头也记上
+// 学习时长累计：只在真实练习页面计时，每 15 秒落盘一次，离开练习页/切后台时把零头也记上。
+// 按「当前处在哪个玩法」分开累计（learnPend），落盘时写进当天的分模块时长。
 let learnLastMs = 0;
-let learnAccMs = 0;
+let learnAccMs = 0;                 // 距上次落盘的毫秒总量（达到 15s 触发一次 flush）
+let learnPend = {};                 // {mode: ms} 待落盘的分模块累计
 let lives = MAX_LIVES;
 let groupLevel = 1;
 let groupsPlayed = 0;
@@ -468,8 +585,17 @@ let restartBtn = null;           // 结束页“再来一局”按钮区域
 let navCards = [];               // 首页十张菜单卡的可点击区域 [{rect, key}]
 let navBookChips = [];           // 首页「拼单词」组的册次选择条 [{rect, id}]
 let navBookId = (function () {          // 首页选中的册；null 表示跟随 currentGradeId
-  const saved = adapter.getStorageSync('letterdrop_book');
-  return saved && BOOKS[saved] ? saved : null;
+  const tb = textbook.current();
+  try {
+    const saved = adapter.getStorageSync('letterdrop_book');
+    let id = '';
+    if (saved && typeof saved === 'object') id = saved[tb] || '';
+    else if (typeof saved === 'string') id = saved;
+    // 只认当前教材的册次：另一套书的册 id（g3 / p3）不能拿来当这本书的选中项
+    return (id && BOOKS[id] && tbOfBookId(id) === tb) ? id : null;
+  } catch (e) {
+    return null;
+  }
 })();
 let navPendingChapter = null;    // 首页点了单元但该册发音还没下载：下载完直接进模式页
 let navBookScrollX = 0;          // 册次 chip 行的横向滚动偏移（窄屏才有内容可滚）
@@ -815,7 +941,7 @@ let dotTargetRemaining = 0;     // 当前目标在屏幕上剩余未找出的数
 let dotActive = false;          // 是否正在计时（目标轮次进行中）
 let dotCols = 0, dotRows = 0, dotCellSize = 0, dotGridTop = 0;
 let dotExitBtn = null;          // 游戏中“退出”按钮
-let dotBest = adapter.getStorageSync('letterdot_best') || 0;
+let dotBest = progress.letterBest('dot');
 let lastMode = 'drop';          // 最近进入的找字母玩法（'drop' | 'dot'），用于结束/确认退出时区分
 // 字母点点二级页（dotConfig）：单局用时四选一 30/60/90/120 秒
 let dotTimeSel = 30000;         // 选中的单局总用时（ms），默认 30 秒
@@ -936,6 +1062,7 @@ let todayBackBtn = null;         // 学习记录返回键
 let todayReviewBtn = null;       // 学习记录底部「查看错词本」
 let todayShareBtn = null;        // 学习记录页「分享周报」按钮
 let todayLayout = null;          // 学习记录各区块实测几何（供自检与预览脚本读取）
+let todaySelDay = '';            // 学习记录页当前查看的日期（YYYY-MM-DD；空 = 今天）
 let progressReviewBtn = null;    // “复习错词”按钮
 let progressClearBtn = null;     // “清除记录”按钮
 
@@ -944,6 +1071,27 @@ let settingsBackBtn = null;       // 返回键
 let settingsRowsBtns = [];        // 各设置块几何 [{key, rect}]（供自检）
 let settingsOptsBtns = [];        // 每个档位选项的可点区域 [{field, idx, rect}]
 let settingsResetBtn = null;      // 「恢复默认」按钮
+let settingsTbBtn = null;         // 设置页「教材版本」入口
+// ---- 教材版本（首页「拼单词」行右侧 chip + 选择面板）----
+let navTbChip = null;             // 首页版本 chip 的可点区域
+let tbPanel = false;              // 版本选择面板是否打开
+let tbPanelFrom = 'nav';          // 面板关闭后回到哪一页（nav / settings）
+let tbPanelCards = [];            // 面板里每个版本卡的可点区域 [{id, rect}]
+let tbPanelClose = null;          // 面板底部「取消」
+// 首次进来自动弹一次：不选的话默认外研，之后仍在设置里可切换。
+// 判据是「没选过版本、也没有任何学习记录」——老用户升级不该被弹窗打扰。
+const TB_ASKED_KEY = 'letterdrop_tb_asked';
+function isFirstRunForTextbook() {
+  try {
+    if (adapter.getStorageSync('letter_textbook_v1')) return false;   // 选过或切过
+    if (adapter.getStorageSync(progress.STORE_KEY)) return false;     // 老用户已有学习记录
+    if (adapter.getStorageSync(TB_ASKED_KEY)) return false;           // 已经问过一次（点了「先用默认」）
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+let tbPanelFirst = false;         // 本次面板是不是「首次引导」形态
 // ---- 离线音频（家长设置 → 离线音频）----
 // 音频按册打在分包里，微信会在首次 loadSubpackage 后自己缓存；这里只是把「提前下载」
 // 做成家长能看见、能批量触发的地方：孩子出门前先备好，没网也能读。
@@ -1124,15 +1272,11 @@ function endGame() {
   dotActive = false;
   if (groupTimer) clearTimeout(groupTimer);
   if (lastMode === 'dot') {
-    dotBest = Math.max(dotBest, score);
-    adapter.setStorageSync('letterdot_best', dotBest);
-    lastDotScore = score;   // 本局结束，存为下一局的「上次得分」
-    adapter.setStorageSync('letterdot_last', lastDotScore);
+    dotBest = progress.touchLetterBest('dot', score);   // 顺手记「上次得分」，都落在当前教材
+    lastDotScore = score;
   } else {
-    best = Math.max(best, score);
-    adapter.setStorageSync('letterdrop_best', best);
+    best = progress.touchLetterBest('drop', score);
     lastDropScore = score;
-    adapter.setStorageSync('letterdrop_last', lastDropScore);
   }
   // 记一局字母玩法（找字母 / 字母点点）：与单词练习分开统计，同时算学习活跃
   if (!sessionRecorded) {
@@ -1629,8 +1773,7 @@ function onTapLetter(px, py) {
         sessionHits += 1;
         scoreBumpTimer = 250;
         if (score > best) {
-          best = score;
-          adapter.setStorageSync('letterdrop_best', best);
+          best = progress.touchLetterBest('drop', score);
         }
         // 本组目标全部找到 -> 立即清场进入下一组
         if (foundThisGroup >= totalTargetsThisGroup) {
@@ -1788,7 +1931,7 @@ function onTapDot(px, py) {
         score += CORRECT_SCORE;
         sessionHits += 1;
         scoreBumpTimer = 250;
-        if (score > dotBest) { dotBest = score; adapter.setStorageSync('letterdot_best', dotBest); }
+        if (score > dotBest) { dotBest = progress.touchLetterBest('dot', score); }
       } else {
         // 点错 -> 扣 1 生命，并锁定该格 1 秒：避免对同一格快速连点导致连锁扣命、瞬间掉光 3 条命。
         const now = nowMs();
@@ -2366,7 +2509,11 @@ function drawNav() {
   });
   y += findH + 12;
 
-  groupLabel('拼单词', shortGrade(GRADES.find((g) => g.id === (navBookId || currentGradeId)).title));
+  // 「拼单词」行右侧原本写册次（如“三上”），下面 chip 行已经标了，这里改成教材版本入口：
+  // 版本 → 年级 → 单元 三级自上而下，用户一眼能看出自己在学哪套书。
+  const tbLabelY = y;
+  groupLabel('拼单词', '');
+  navTbChip = drawTextbookChip(leftX + cardW - 2, tbLabelY + labelH / 2);
 
   // 册次选择条：年级放在首页，选完直接在下面点单元。
   // 窄屏（W < ~360）6 格均分会缩到 40 出头、点着太挤，这时固定最小宽并允许左右滑动。
@@ -2476,6 +2623,168 @@ function drawNav() {
   if (navScrollY > navMaxScrollY) navScrollY = navMaxScrollY;
   if (navScrollY < 0) navScrollY = 0;
   ctx.restore();  // 结束 -navScrollY 平移
+}
+
+// ============ 教材版本 ============
+
+// 首页「拼单词」行右侧的小胶囊：显示当前教材版本，点击打开选择面板。
+// 尺寸刻意小于卡片按钮（高 24），它是一学期用一次的入口，不该跟练习按钮抢注意力。
+function drawTextbookChip(right, cy) {
+  const t = textbook.info();
+  const label = t.name;
+  const fs = Math.min(12.5, W * 0.033);
+  ctx.font = fs + 'px sans-serif';
+  const tw = measureTextCached(label);
+  const arrowW = 10;
+  const w = Math.round(tw + 16 + arrowW);
+  const h = 24;
+  const rect = { x: Math.round(right - w), y: Math.round(cy - h / 2), w: w, h: h };
+
+  ctx.fillStyle = tone(surface(0.9));
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = fs + 'px sans-serif';
+  ctx.fillStyle = tone('#c85a0c');
+  ctx.fillText(label, rect.x + 8, cy + 1);
+
+  // 下三角（不用 ▾ 字符，避免部分机型字体缺字形）
+  const ax = rect.x + rect.w - 6 - arrowW / 2;
+  const ay = cy + 3;
+  ctx.fillStyle = tone('#c85a0c');
+  ctx.beginPath();
+  ctx.moveTo(ax - 3.5, ay - 2);
+  ctx.lineTo(ax + 3.5, ay - 2);
+  ctx.lineTo(ax, ay + 2.6);
+  ctx.closePath();
+  ctx.fill();
+  return rect;
+}
+
+// 版本选择面板：半透明遮罩 + 两张版本卡。做成覆盖层而不是独立页，
+// 是因为它只是首页的一个选择动作，关掉就该回到原来的地方（首页或设置页）。
+function drawTextbookPanel() {
+  const cur = textbook.current();
+
+  ctx.fillStyle = tone('rgba(40,20,0,0.45)');
+  ctx.fillRect(0, 0, W, H);
+
+  const cardW = Math.min(340, W - 40);
+  const cardH = 92;
+  const gap = 12;
+  const headH = 54;
+  const footH = 54;
+  const list = textbook.list();
+  const panelH = headH + list.length * cardH + (list.length - 1) * gap + footH;
+  const px = W / 2 - cardW / 2;
+  const py = Math.max(SAFE_TOP + 20, (H - panelH) / 2);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = tone(surface(0.98));
+  roundRectPath(ctx, px - 10, py - 10, cardW + 20, panelH + 20, 20);
+  ctx.fill();
+
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
+  ctx.font = '' + Math.min(20, W * 0.052) + 'px sans-serif';
+  ctx.fillText(tbPanelFirst ? '先选孩子用的教材' : '选择教材版本', W / 2, py + 16);
+  ctx.fillStyle = tone('#b99274');
+  ctx.font = TYPE_T3 + 'px sans-serif';
+  ctx.fillText(tbPanelFirst ? '选学校发的那套，之后可在设置里切换' : '换教材后年级与单元列表会跟着变', W / 2, py + 38);
+
+  tbPanelCards = [];
+  list.forEach((t, i) => {
+    const y = py + headH + i * (cardH + gap);
+    const rect = { x: px, y: y, w: cardW, h: cardH };
+    const on = t.id === cur;
+    tbPanelCards.push({ id: t.id, rect: rect, ready: t.ready });
+
+    ctx.fillStyle = tone(on ? inkCard('#ff7a18') : 'rgba(255,243,230,0.96)');
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+    ctx.fill();
+    ctx.lineWidth = on ? 0 : 1.5;
+    if (!on) {
+      ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+      roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = tone(on ? inkText('#ffffff') : '#5a2d00');
+    ctx.font = CARD_TITLE_SM + 'px sans-serif';
+    ctx.fillText(t.name, rect.x + 16, rect.y + 28);
+
+    ctx.fillStyle = tone(on ? inkText('rgba(255,255,255,0.86)') : '#b99274');
+    ctx.font = TYPE_T3 + 'px sans-serif';
+    ctx.fillText(t.desc, rect.x + 16, rect.y + 52);
+    ctx.fillText(t.region, rect.x + 16, rect.y + 72);
+
+    // 右上角状态：当前使用 / 即将开放（首次引导时不标「正在使用」，免得看着像已经选好了）
+    ctx.textAlign = 'right';
+    ctx.font = Math.min(12, W * 0.031) + 'px sans-serif';
+    if (on && !tbPanelFirst) {
+      ctx.fillStyle = tone(inkText('rgba(255,255,255,0.9)'));
+      ctx.fillText('正在使用', rect.x + rect.w - 14, rect.y + 28);
+    } else if (!t.ready) {
+      ctx.fillStyle = tone(on ? '#ffffff' : '#b0b0b0');
+      ctx.fillText('即将开放', rect.x + rect.w - 14, rect.y + 28);
+    }
+  });
+
+  const closeY = py + headH + list.length * cardH + (list.length - 1) * gap + 10;
+  tbPanelClose = { x: px, y: closeY, w: cardW, h: 40 };
+  ctx.textAlign = 'center';
+  ctx.fillStyle = tone('rgba(255,243,230,0.96)');
+  roundRectPath(ctx, tbPanelClose.x, tbPanelClose.y, tbPanelClose.w, tbPanelClose.h, CARD_R_LG);
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = tone('rgba(120,80,40,0.3)');
+  roundRectPath(ctx, tbPanelClose.x, tbPanelClose.y, tbPanelClose.w, tbPanelClose.h, CARD_R_LG);
+  ctx.stroke();
+  ctx.fillStyle = tone('#8a5a2b');
+  ctx.font = TYPE_T2 + 'px sans-serif';
+  ctx.fillText(tbPanelFirst ? '先用外研 Join In' : '取消', W / 2, tbPanelClose.y + tbPanelClose.h / 2);
+}
+
+function openTextbookPanel(from) {
+  tbPanel = true;
+  tbPanelFrom = from || 'nav';
+  markDirty();
+}
+
+function closeTextbookPanel() {
+  // 首次引导关掉就算「问过了」：不再重复弹，默认保持外研，设置里随时能换
+  if (tbPanelFirst) {
+    tbPanelFirst = false;
+    try { adapter.setStorageSync(TB_ASKED_KEY, 1); } catch (e) {}
+  }
+  tbPanel = false;
+  tbPanelCards = [];
+  tbPanelClose = null;
+  if (tbPanelFrom === 'settings') state = 'settings';
+  else state = 'nav';
+  markDirty();
+}
+
+// 面板里的点击：先判两张版本卡，再判取消，点遮罩空白也当取消
+function handleTextbookPanelTap(px, py) {
+  for (const c of tbPanelCards) {
+    if (!hit(c.rect, px, py)) continue;
+    if (!c.ready) { showToast('人教 PEP 词库整理中，下一版开放'); return; }
+    if (c.id === textbook.current()) { closeTextbookPanel(); return; }
+    applyTextbook(c.id);
+    closeTextbookPanel();
+    showToast('已切换到 ' + textbook.info().name + ' · 学习记录独立');
+    return;
+  }
+  if (tbPanelClose && hit(tbPanelClose, px, py)) { closeTextbookPanel(); return; }
+  closeTextbookPanel();
 }
 
 // 浅色描边条（首页「今日学习」）：白底 + 橙字，与橙色实心的主按钮区分开
@@ -2970,11 +3279,21 @@ function drawGrade() {
   }
 }
 
+// 这一册是否还需要先下分包：已缓存就不用；本轮没配发音的册（noAudio）也没得下。
+// 首页点单元 / 点辨音、年级页点册，都要先过这一关，否则会进「下载失败」页。
+function needGradeDownload(id) {
+  if (isGradeReady(id)) return false;
+  const g = GRADES.find((x) => x.id === id);
+  return !(g && g.noAudio);
+}
+
 // 进入某年级：已加载则直接进章节页，否则先下载该年级的发音分包
+// 例外：该册本轮没配发音（GRADES 里 noAudio，如人教三下 / 四下 / 五上 / 六上），
+// 没有分包可下，直接进册，喇叭由 audio.js 回退成逐字母拼读。
 function enterGrade(id) {
   navBookId = id;                 // 首页册次 chip 跟着记一下，回来还是这本
   saveBook();
-  if (isGradeReady(id)) {
+  if (!needGradeDownload(id)) {
     setCurrentGrade(id);
     chapterScrollY = 0;
     state = 'chapter';
@@ -3436,7 +3755,29 @@ function drawMinPair() {
 // 首页「今日学习」条点进来的详情页：今日 / 近 7 天 / 累计，底部一键去错词本。
 // 只读展示，不在这里做任何写操作，避免误触改数据。
 function enterToday() {
+  todaySelDay = progress.dayKey();     // 每次进来都先看今天，不做跨次记忆
   state = 'today';
+}
+
+// 学习记录页当前查看那天的数据（byMode / byModeDur / duration 都是那天的）
+function todaySrc() {
+  const key = todaySelDay || progress.dayKey();
+  const s = progress.daySummary(key);
+  s.isToday = (key === progress.dayKey());
+  s.streakDays = s.isToday ? (progress.getToday().streakDays || 0) : 0;
+  return s;
+}
+
+// 分模块时长用的短格式：45秒 / 3分 / 1时20分（格子里放得下）
+function fmtDurShort(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (!s) return '';
+  if (s < 60) return s + '秒';
+  const m = Math.round(s / 60);
+  if (m < 60) return m + '分';
+  const h = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  return h + '时' + (mm > 0 ? mm + '分' : '');
 }
 
 // 学习时长展示：<60 秒按秒、<1 小时按分钟、否则小时+分
@@ -3463,21 +3804,27 @@ function drawToday() {
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
   ctx.fillText('学习记录', W / 2, TITLE_Y);
 
-  const td = progress.getToday();
+  const td = todaySrc();
   const cardX = 16;
   const cardW2 = W - 32;
 
   // 今日卡：左边大数字 + 今日新学，右边答对 / 连续 / 正确率
+  // 在「近 7 天」里点了别的日子，这张卡就整体切成那天（标题带上日期）
   const c1y = 76 + SAFE_TOP;
   const c1h = (H >= 700) ? 108 : 90;
   ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, cardX, c1y, cardW2, c1h, 18);
   ctx.fill();
 
+  let dayLabel = '今天学了';
+  if (!td.isToday) {
+    const pp = td.day.split('-');
+    dayLabel = Number(pp[1]) + '月' + Number(pp[2]) + '日学了';
+  }
   ctx.textAlign = 'left';
-  ctx.fillStyle = tone('#b99274');
+  ctx.fillStyle = tone(td.isToday ? '#b99274' : '#c85a0c');
   ctx.font = '' + Math.min(14, W * 0.037) + 'px sans-serif';
-  ctx.fillText('今天学了', cardX + 18, c1y + 24);
+  ctx.fillText(dayLabel, cardX + 18, c1y + 24);
 
   const numFs = Math.min(40, W * 0.11);
   ctx.fillStyle = tone(td.words > 0 ? '#5a2d00' : '#b99274');
@@ -3495,12 +3842,18 @@ function drawToday() {
   if (td.duration > 0) learnedLine += ' · 学习 ' + fmtDuration(td.duration);
   ctx.fillText(learnedLine, cardX + 18, c1y + c1h - 14);
 
+
   ctx.textAlign = 'right';
   ctx.fillStyle = tone('#8a5a2b');
   ctx.font = '' + Math.min(15, W * 0.04) + 'px sans-serif';
-  ctx.fillText(td.practice > 0 ? ('答对 ' + td.correct + ' / ' + td.practice) : '今天还没练', cardX + cardW2 - 18, c1y + c1h * 0.28);
-  const streakTxt = td.streakDays > 0 ? ('连续 ' + td.streakDays + ' 天') : '连续 0 天';
-  ctx.fillText(streakTxt, cardX + cardW2 - 18, c1y + c1h * 0.55);
+  ctx.fillText(td.practice > 0 ? ('答对 ' + td.correct + ' / ' + td.practice) : (td.isToday ? '今天还没练' : '那天没练'), cardX + cardW2 - 18, c1y + c1h * 0.28);
+  // 第二行：今天看连续天数，历史日看那天的学习时长
+  if (td.isToday) {
+    const streakTxt = td.streakDays > 0 ? ('连续 ' + td.streakDays + ' 天') : '连续 0 天';
+    ctx.fillText(streakTxt, cardX + cardW2 - 18, c1y + c1h * 0.55);
+  } else {
+    ctx.fillText(td.duration > 0 ? ('学习 ' + fmtDuration(td.duration)) : '没有记录', cardX + cardW2 - 18, c1y + c1h * 0.55);
+  }
   if (td.practice > 0) {
     ctx.fillStyle = tone('#b99274');
     ctx.font = '' + Math.min(13, W * 0.034) + 'px sans-serif';
@@ -3534,32 +3887,51 @@ function drawToday() {
 
   const recent = progress.getRecent(7);
   const innerTop = c2y + 40;
-  const chartH = Math.max(40, c2h - 40 - 30);
+  const chartH = Math.max(34, c2h - 40 - 42);   // 底部留一行放「点柱子」提示，不与柱顶数字打架
   const colW = (cardW2 - 32) / 7;
   let maxW = 5;
   recent.forEach((d) => { if (d.words > maxW) maxW = d.words; });
   const WD = ['日', '一', '二', '三', '四', '五', '六'];
+  const selKey = td.day;
   recent.forEach((d, i) => {
     const cx = cardX + 16 + colW * i + colW / 2;
     const bw2 = Math.min(22, colW * 0.54);
     const isToday = (i === recent.length - 1);
+    const isSel = (d.day === selKey);
     const bh = d.words > 0 ? Math.max(4, Math.round(chartH * d.words / maxW)) : 0;
+    if (isSel) {   // 选中列底色，让点中的那天一眼可辨
+      ctx.fillStyle = tone('rgba(255,122,24,0.18)');
+      roundRectPath(ctx, cx - colW / 2 + 2, innerTop - 12, colW - 4, chartH + 30, 10);
+      ctx.fill();
+    }
     if (bh > 0) {
-      ctx.fillStyle = tone(isToday ? '#ff7a18' : 'rgba(255,150,70,0.5)');
+      ctx.fillStyle = tone(isSel ? '#ff7a18' : (isToday ? 'rgba(255,150,70,0.85)' : 'rgba(255,150,70,0.5)'));
       roundRectPath(ctx, cx - bw2 / 2, innerTop + chartH - bh, bw2, bh, 5);
       ctx.fill();
-      ctx.fillStyle = tone(isToday ? '#c85a0c' : '#b99274');
+      ctx.fillStyle = tone(isSel ? '#c85a0c' : '#b99274');
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(String(d.words), cx, innerTop + chartH - bh - 9);
     }
     const p = String(d.day).split('-');
     const wd = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay();
-    ctx.fillStyle = tone(isToday ? '#c85a0c' : '#b99274');
+    ctx.fillStyle = tone(isSel ? '#c85a0c' : '#b99274');
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(WD[wd], cx, innerTop + chartH + 15);
   });
+  // 柱状图命中区：整列可点（含留白），点击后切换到那天
+  // 底部一行小字说明可点（放这里不会和最右侧高柱子的数字重叠）
+  ctx.textAlign = 'center';
+  ctx.fillStyle = tone('#c9ab90');
+  ctx.font = Math.min(10.5, W * 0.028) + 'px sans-serif';
+  ctx.fillText(td.isToday ? '点柱子可看那天的记录' : '点最右一根回到今天',
+    cardX + cardW2 / 2, c2y + c2h - 6);
+  ctx.textAlign = 'left';
+  todayLayout.chart = {
+    x0: cardX + 16, colW: colW, top: innerTop - 12, h: chartH + 30,
+    days: recent.map((d) => d.day)
+  };
 
   // 今日练习分布：六种玩法铺开成 2 列 × 3 行小卡，显示次数与正确率（未练也占位，方便对照）
   ctx.fillStyle = tone(surface(0.95));
@@ -3568,28 +3940,34 @@ function drawToday() {
   ctx.textAlign = 'left';
   ctx.fillStyle = tone('#b99274');
   ctx.font = Math.min(14, W * 0.037) + 'px sans-serif';
-  ctx.fillText('今日练习分布', cardX + 18, c3y + 20);
+  ctx.fillText(td.isToday ? '今日练习分布' : '当天练习分布', cardX + 18, c3y + 20);
   ctx.textAlign = 'right';
   ctx.fillStyle = tone('#b99274');
   ctx.font = Math.min(12.5, W * 0.033) + 'px sans-serif';
-  ctx.fillText('单词 ' + td.practice + ' 次 · 字母 ' + td.letterGames + ' 局', cardX + cardW2 - 18, c3y + 20);
+  const otherDur = (td.byModeDur && td.byModeDur.other) || 0;
+  ctx.fillText('单词 ' + td.practice + ' 次 · 字母 ' + td.letterGames + ' 局' +
+    (otherDur > 0 ? ' · 其它 ' + fmtDurShort(otherDur) : ''), cardX + cardW2 - 18, c3y + 20);
 
   // 今日练习分布：七种单词玩法 + 找字母 / 字母点点，共 9 格按 3 列 × 3 行铺开；
-  // 单词玩法显示次数与正确率，字母玩法显示局数与当日最高分；未练也占位，方便对照
+  // 单词玩法显示次数与正确率，字母玩法显示局数与当日最高分；每格第三行是该模块当天用时
+  //（格子太矮时退回两行，时长不显示，避免挤成一团）；未练也占位，方便对照
   const byMode = td.byMode || {};
+  const durOf = td.byModeDur || {};
   const cells = progress.MODE_ORDER.filter((m) => m !== 'other').map((m) => {
     const info = byMode[m] || { p: 0, c: 0, acc: 0 };
     return {
-      key: m, name: progress.MODES[m], used: info.p > 0,
-      val: info.p > 0 ? (info.p + '次 ' + info.acc + '%') : '未练'
+      key: m, name: progress.MODES[m], used: (info.p > 0) || (durOf[m] > 0),
+      val: info.p > 0 ? (info.p + '次 ' + info.acc + '%') : ((durOf[m] > 0) ? '未答' : '未练'),
+      dur: fmtDurShort(durOf[m] || 0)
     };
   });
   const lg = td.letters || {};
   ['drop', 'dot'].forEach((kind) => {
     const x = lg[kind] || { n: 0, s: 0, b: 0 };
     cells.push({
-      key: kind, name: progress.LETTER_GAMES[kind], used: x.n > 0,
-      val: x.n > 0 ? (x.n + '局 ' + x.b + '分') : '未玩'
+      key: kind, name: progress.LETTER_GAMES[kind], used: (x.n > 0) || (durOf[kind] > 0),
+      val: x.n > 0 ? (x.n + '局 ' + x.b + '分') : ((durOf[kind] > 0) ? '没玩完' : '未玩'),
+      dur: fmtDurShort(durOf[kind] || 0)
     });
   });
   const cols = 3;
@@ -3598,11 +3976,12 @@ function drawToday() {
   const cellW = (cardW2 - gridPad * 2 - gridGapX * (cols - 1)) / cols;
   const availGridH = c3h - 34 - 12;
   const cellH = Math.min(58, Math.max(30, Math.floor((availGridH - gridGapY * (rowsM - 1)) / rowsM)));
+  const showDur = cellH >= 42;      // 42 以下三行会挤，直接不显示时长行
   const gridTotalH = rowsM * cellH + gridGapY * (rowsM - 1);
   const gridTop = c3y + 34 + Math.max(0, Math.floor((availGridH - gridTotalH) / 2));
   if (todayLayout) {
     todayLayout.grid = {
-      cols: cols, rows: rowsM, count: cells.length,
+      cols: cols, rows: rowsM, count: cells.length, showDur: showDur,
       cellW: cellW, cellH: cellH, top: gridTop, gapX: gridGapX, gapY: gridGapY, pad: gridPad
     };
   }
@@ -3620,12 +3999,22 @@ function drawToday() {
       ctx.stroke();
     }
     ctx.textAlign = 'center';
+    const nameY = showDur ? y + cellH * 0.28 : y + cellH * 0.36;
     ctx.fillStyle = tone(cell.used ? '#5a2d00' : '#b99274');
     ctx.font = 'bold ' + Math.min(12.5, W * 0.033) + 'px sans-serif';
-    ctx.fillText(cell.name, x + cellW / 2, y + cellH * 0.36);
+    ctx.fillText(cell.name, x + cellW / 2, nameY);
     ctx.fillStyle = tone(cell.used ? '#c85a0c' : '#cdb6a0');
     ctx.font = Math.min(11.5, W * 0.031) + 'px sans-serif';
-    ctx.fillText(cell.val, x + cellW / 2, y + cellH * 0.68);
+    if (showDur) {
+      ctx.fillText(cell.val, x + cellW / 2, y + cellH * 0.58);
+      if (cell.dur) {
+        ctx.fillStyle = tone('#b99274');
+        ctx.font = Math.min(11, W * 0.03) + 'px sans-serif';
+        ctx.fillText(cell.dur, x + cellW / 2, y + cellH * 0.83);
+      }
+    } else {
+      ctx.fillText(cell.val, x + cellW / 2, y + cellH * 0.68);
+    }
   });
 
   // 累计卡：练习总量 / 累计认识词数 / 累计学习天数与时长 / 到期复习
@@ -3881,31 +4270,49 @@ function drawSettings() {
     settingsRowsBtns.push({ key: b.key, rect: { x: cardX, y: y, w: cardW, h: cardH } });
   });
 
-  // 离线音频入口：跟在四块设置下方。音频按册走分包，微信自动缓存，这里给家长一个
-  // 「提前下载 / 看到下了几册」的地方，免得出门没网才发现某册没声。
-  const audioY = top + blocks.length * cardH + (blocks.length - 1) * cardGap + 12;
-  settingsAudioBtn = { x: cardX, y: audioY, w: cardW, h: 46 };
+  // 教材版本 + 离线音频：并排两个半宽胶囊。
+  // 单列塞两个整行会把「恢复默认」顶出安全区，并排后高度只相当于原来一行。
+  // 顺序上教材在前——换教材决定了"要下哪几册音频"。
+  const tbY = top + blocks.length * cardH + (blocks.length - 1) * cardGap + 12;
+  const halfW = (cardW - 10) / 2;
+  const entryH = 52;
+  const entryRects = [
+    { x: cardX, y: tbY, w: halfW, h: entryH },
+    { x: cardX + halfW + 10, y: tbY, w: halfW, h: entryH }
+  ];
   ctx.fillStyle = tone(surface(0.95));
-  roundRectPath(ctx, cardX, audioY, cardW, 46, CARD_R_LG);
-  ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
-  roundRectPath(ctx, cardX, audioY, cardW, 46, CARD_R_LG);
-  ctx.stroke();
+  entryRects.forEach((r) => {
+    roundRectPath(ctx, r.x, r.y, r.w, r.h, CARD_R_LG);
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+    roundRectPath(ctx, r.x, r.y, r.w, r.h, CARD_R_LG);
+    ctx.stroke();
+  });
+
+  settingsTbBtn = entryRects[0];
   ctx.textAlign = 'left';
   ctx.fillStyle = tone('#5a2d00');
-  ctx.font = Math.min(CARD_TITLE_SM, 17) + 'px sans-serif';
-  ctx.fillText('离线音频', cardX + 16, audioY + 24);
+  ctx.font = Math.min(CARD_TITLE_SM, 16) + 'px sans-serif';
+  ctx.fillText('教材版本', entryRects[0].x + 14, tbY + 19);
+  ctx.fillStyle = tone('#c85a0c');
+  ctx.font = TYPE_T3 + 'px sans-serif';
+  ctx.fillText(textbook.info().name + '  ›', entryRects[0].x + 14, tbY + 38);
+
+  // 离线音频入口：音频按册走分包，微信自动缓存，这里给家长一个「提前下载」的地方
+  settingsAudioBtn = entryRects[1];
+  ctx.fillStyle = tone('#5a2d00');
+  ctx.font = Math.min(CARD_TITLE_SM, 16) + 'px sans-serif';
+  ctx.fillText('离线音频', entryRects[1].x + 14, tbY + 19);
   const nPacked = packedList().length;
-  ctx.textAlign = 'right';
   ctx.fillStyle = tone(nPacked > 0 ? '#c85a0c' : '#b99274');
   ctx.font = TYPE_T3 + 'px sans-serif';
-  ctx.fillText(nPacked > 0 ? ('已缓存 ' + nPacked + ' / ' + PACK_GRADES.length + ' 册') : '未缓存 · 建议先下载',
-    cardX + cardW - 16, audioY + 24);
+  ctx.fillText(nPacked > 0 ? ('已缓存 ' + nPacked + ' / ' + packGrades().length + ' 册') : '未缓存 · 建议下载',
+    entryRects[1].x + 14, tbY + 38);
 
   // 恢复默认：跟在最后一块下方
-  const resetY = audioY + 46 + 10;
-  settingsResetBtn = { x: cardX, y: resetY, w: cardW, h: 46 };
+  const resetY = tbY + entryH + 10;
+  settingsResetBtn = { x: cardX, y: resetY, w: cardW, h: 44 };
   ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, settingsResetBtn.x, settingsResetBtn.y, settingsResetBtn.w, settingsResetBtn.h, CARD_R_LG);
   ctx.fill();
@@ -3966,9 +4373,9 @@ function startPackDownload(grade) {
 }
 
 function startPackAll() {
-  const todo = PACK_GRADES.filter((g) => !isPacked(g));
+  const todo = packGrades().filter((g) => !isPacked(g));
   if (!todo.length) {
-    showToast('6 册都已缓存');
+    showToast(packGrades().length + ' 册都已缓存');
     return;
   }
   audioPackQueue = todo.slice();
@@ -4007,7 +4414,7 @@ function drawAudioPack() {
   ctx.textAlign = 'left';
   ctx.fillStyle = tone('#5a2d00');
   ctx.font = Math.min(17, W * 0.045) + 'px sans-serif';
-  ctx.fillText('已缓存 ' + packedList().length + ' / ' + PACK_GRADES.length + ' 册', cardX + 16, sumY + sumH / 2);
+  ctx.fillText('已缓存 ' + packedList().length + ' / ' + packGrades().length + ' 册', cardX + 16, sumY + sumH / 2);
   ctx.textAlign = 'right';
   ctx.fillStyle = tone('#a06a33');
   ctx.font = TYPE_T3 + 'px sans-serif';
@@ -4020,7 +4427,7 @@ function drawAudioPack() {
   const btnW = 88;
   const btnH = 32;
   audioPackRows = [];
-  PACK_GRADES.forEach((g, i) => {
+  packGrades().forEach((g, i) => {
     const y = rowY0 + i * (rowH + rowGap);
     ctx.fillStyle = tone(surface(0.95));
     roundRectPath(ctx, cardX, y, cardW, rowH, CARD_R_SM);
@@ -4082,9 +4489,9 @@ function drawAudioPack() {
   });
 
   // 全部下载
-  const allY = rowY0 + PACK_GRADES.length * (rowH + rowGap) + 4;
+  const allY = rowY0 + packGrades().length * (rowH + rowGap) + 4;
   audioPackAllBtn = { x: cardX, y: allY, w: cardW, h: 48 };
-  const allDone = packedList().length >= PACK_GRADES.length;
+  const allDone = packedList().length >= packGrades().length;
   ctx.fillStyle = tone(allDone ? surface(0.9) : inkKey('#ff7a18'));
   roundRectPath(ctx, audioPackAllBtn.x, audioPackAllBtn.y, audioPackAllBtn.w, audioPackAllBtn.h, CARD_R_LG);
   ctx.fill();
@@ -4104,7 +4511,7 @@ function drawAudioPack() {
   ctx.fillStyle = tone('#b99274');
   ctx.font = Math.min(11.5, W * 0.031) + 'px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('6 册共约 ' + totalMb().toFixed(1) + ' MB，建议在 Wi-Fi 下下载', W / 2, allY + 48 + 20);
+  ctx.fillText(packGrades().length + ' 册共约 ' + totalMb().toFixed(1) + ' MB，建议在 Wi-Fi 下下载', W / 2, allY + 48 + 20);
   ctx.fillText('微信清理缓存或版本更新后，可能需要重新下载', W / 2, allY + 48 + 40);
 }
 
@@ -4715,12 +5122,12 @@ function wrapLines(text, maxW, fontPx) {
 // fillText 的只有一屏。原先只列前 40 条并写「还有 N 条，换个词看更清楚」，既没必要也像劝退。
 
 function openLexSent(btn) {
-  const key = String(btn.en || '').toLowerCase();
-  const all = sentIndex().get(key) || [];
+  const all = sentListFor(btn.bookId, btn.en);
   const own = sentenceOf(btn.bookId, btn.en);
-  const allOthers = all
-    .filter((o) => !(o.head === btn.en && o.bookId === btn.bookId))
-    .map((o) => ({ sent: o.sent, from: o.from }));
+  // 其他句子按「离当前册的距离」排：近的册在前、同距低册在前（见 sortSentByNear）
+  const allOthers = sortSentByNear(
+    all.filter((o) => !(o.head === btn.en && o.bookId === btn.bookId))
+  ).map((o) => ({ sent: o.sent, from: o.from }));
   lexSentPanel = {
     en: btn.en, cn: btn.cn || '', own: own,
     others: allOthers,
@@ -6224,6 +6631,7 @@ function draw() {
   else if (state === 'settle') drawSettle();
   else if (state === 'minpair') drawMinPair();
   else if (state === 'lexicon') { drawLexicon(); drawLexSentPanel(); }
+  if (tbPanel) drawTextbookPanel();         // 教材版本面板：盖在首页/设置页之上
   if (toastUntil > nowMs()) drawToast();   // 轻提示浮在所有页面之上
   // 记录「这份命中区属于哪个状态」：各页的按钮矩形都是在 draw 里写出来的，
   // 触摸前用它保证「即将点到的矩形确实属于当前页」，见 onTouchStart 开头的补画逻辑。
@@ -6692,33 +7100,50 @@ function raf(cb) {
 // ---- 学习时长跟踪 ----
 // 只在真正练习的页面计时（首页/菜单/设置/学习记录/结算页不算）；
 // 每累计 15 秒落盘一次，离开练习页、切后台时把不足 15 秒的零头也按秒记上。
-function learnActive() {
-  return state === 'playing' || state === 'dotMode' || state === 'spell' ||
-    state === 'wordList' || state === 'match' || state === 'link' ||
-    state === 'dictation' || state === 'flash' || state === 'minpair';
+// 当前页面归属哪个玩法（用于分模块学习时长）；不在练习页返回 ''
+function learnModeOf() {
+  if (state === 'playing') return 'drop';
+  if (state === 'dotMode') return 'dot';
+  if (state === 'spell') return spellFromReview ? 'review' : 'spell';
+  if (state === 'wordList') return 'other';        // 浏览词表也算学习，归「其它」
+  if (state === 'match' || state === 'link' || state === 'dictation' ||
+    state === 'flash' || state === 'minpair') return state;
+  return '';
 }
-function flushLearnTime() {
-  const sec = Math.round(learnAccMs / 1000);
+function learnActive() { return learnModeOf() !== ''; }
+// final=true：离开练习页/切后台，把不足 1 秒的零头也按四舍五入结算；否则只结算整秒、余数留着
+function flushLearnTime(final) {
+  const map = {};
+  let any = false;
+  Object.keys(learnPend).forEach((k) => {
+    const ms = learnPend[k] || 0;
+    let sec = Math.floor(ms / 1000);
+    if (final && ms - sec * 1000 >= 500) sec += 1;
+    learnPend[k] = final ? 0 : ms - sec * 1000;
+    if (sec > 0) { map[k] = sec; any = true; }
+  });
   learnAccMs = 0;
-  if (sec > 0) progress.addDuration(sec);
+  if (any) progress.addDurations(map);
 }
 function learnTick(now) {
-  if (appHidden || !learnActive()) {
-    if (learnLastMs) { learnLastMs = 0; flushLearnTime(); }
+  const mode = learnModeOf();
+  if (appHidden || !mode) {
+    if (learnLastMs) { learnLastMs = 0; flushLearnTime(true); }
     return;
   }
   if (!learnLastMs) { learnLastMs = now; return; }
   const step = Math.max(0, Math.min(1000, now - learnLastMs));   // 单帧上限 1s，防卡顿/恢复时巨跳
   learnLastMs = now;
+  learnPend[mode] = (learnPend[mode] || 0) + step;
   learnAccMs += step;
-  if (learnAccMs >= 15000) flushLearnTime();
+  if (learnAccMs >= 15000) flushLearnTime(false);
 }
 
 function handleHide() {
   if (appHidden) return;
   appHidden = true;
   learnLastMs = 0;
-  flushLearnTime();        // 切后台前把已练的零头时长落盘
+  flushLearnTime(true);     // 切后台前把已练的零头时长落盘
   progress.flush();        // 学习记录不再每题同步写盘，切后台这一下必须落地
   stopAllAudio();          // 立即静音：字母两遍播报 / 拼读链 / 听写序列 / 单词缓存实例
   if (groupTimer) { clearTimeout(groupTimer); groupTimer = null; }
@@ -6995,6 +7420,9 @@ function handleTouchStart(e) {
     unlockAudio();
   }
 
+  // 教材版本面板：打开时独占触摸，任何点击只归面板（含点空白关闭）
+  if (tbPanel) { handleTextbookPanelTap(px, py); return; }
+
   if (state === 'nav') {
     const cy = py + navScrollY;   // 命中判定用内容坐标（绘制时页面上移了 navScrollY）
     // 整页滚动：记录起手，拖动由 onTouchMove 处理；单元卡改"抬手且未滑"才进，避免滑动误触
@@ -7003,6 +7431,8 @@ function handleTouchStart(e) {
     navTouchMoved = false;
     navPendingCard = null;
     if (navSettingsBtn && hit(navSettingsBtn, px, cy)) { enterSettings('nav'); return; }
+    // 教材版本 chip：打开版本选择面板
+    if (navTbChip && hit(navTbChip, px, cy)) { openTextbookPanel('nav'); return; }
     // 册次 chip 行：只有窄屏（一屏放不下 6 格）才需要横向滑，按下先记账，等抬手再决定「切册 / 滑走」
     if (navChipRowRect && hit(navChipRowRect, px, cy)) {
       let id = null;
@@ -7116,6 +7546,17 @@ function handleTouchStart(e) {
       return;
     }
     if (todayShareBtn && hit(todayShareBtn, px, py)) { shareWeekly(); return; }
+    // 近 7 天柱子：点哪根就把整页切到那天（点今天的柱子即回到今天）
+    const ch = todayLayout && todayLayout.chart;
+    if (ch && px >= ch.x0 && px <= ch.x0 + ch.colW * ch.days.length &&
+      py >= ch.top && py <= ch.top + ch.h) {
+      const i = Math.floor((px - ch.x0) / ch.colW);
+      if (i >= 0 && i < ch.days.length && ch.days[i] !== todaySelDay) {
+        todaySelDay = ch.days[i];
+        markDirty();
+      }
+      return;
+    }
     return;
   } else if (state === 'progress') {
     lastTouchY = py;   // 初始化滚动锚点，避免进入本页首帧跳动
@@ -7259,6 +7700,8 @@ function handleTouchStart(e) {
     return;
   } else if (state === 'settings') {
     if (hit(settingsBackBtn, px, py)) { state = settingsFrom; return; }
+    // 教材版本入口（面板里换完会回到这一页）
+    if (settingsTbBtn && hit(settingsTbBtn, px, py)) { openTextbookPanel('settings'); return; }
     // 离线音频入口
     if (settingsAudioBtn && hit(settingsAudioBtn, px, py)) { enterAudioPack(); markDirty(); return; }
     for (const o of settingsOptsBtns) {
@@ -7305,13 +7748,11 @@ function handleTouchStart(e) {
     if (hit(exitConfirmBtn, px, py)) {
       // 确定退出：保存最高分与上次得分，返回导航页（不进结算页，但数据保持连续）
       if (lastMode === 'dot') {
-        dotBest = Math.max(dotBest, score);
-        adapter.setStorageSync('letterdot_best', dotBest);
-        lastDotScore = score; adapter.setStorageSync('letterdot_last', lastDotScore);
+        dotBest = progress.touchLetterBest('dot', score);
+        lastDotScore = score;
       } else {
-        best = Math.max(best, score);
-        adapter.setStorageSync('letterdrop_best', best);
-        lastDropScore = score; adapter.setStorageSync('letterdrop_last', lastDropScore);
+        best = progress.touchLetterBest('drop', score);
+        lastDropScore = score;
       }
       state = 'nav';
       return;
@@ -7481,7 +7922,7 @@ function handleTouchEnd() {
     navTouchStartY = null;
     if (cid === '__minpair') {
       const bid = navBookId || currentGradeId;
-      if (isGradeReady(bid)) {
+      if (!needGradeDownload(bid)) {
         setCurrentGrade(bid);
         enterMinPair(bid);
       } else {
@@ -7494,7 +7935,7 @@ function handleTouchEnd() {
       spellChapterId = cid;
       sightFlow = false;
       chapterScrollY = 0;
-      if (isGradeReady(bid)) {
+      if (!needGradeDownload(bid)) {
         state = 'spellMode';
       } else {
         navPendingChapter = cid;
@@ -7689,7 +8130,12 @@ initShare();
 
 // 真实单词发音取不到时（分包未就绪 / 清单缺条 / 播放失败），
 // 音频层会静默改念字母；这里补一句提示，免得家长以为「这词就读成这样」。
-setFallbackNotifier(() => showToast('这个词暂时没有录音，先按字母拼读'));
+// 本轮没配发音的册（人教三下 / 四下 / 五上 / 六上）单独说清楚，别让家长以为是坏词。
+setFallbackNotifier(() => {
+  const g = GRADES.find((x) => x.id === currentGradeId);
+  if (g && g.noAudio) showToast('本册配音准备中，先用字母拼读');
+  else showToast('这个词暂时没有录音，先按字母拼读');
+});
 
 // ---- 注册前后台生命周期（缺 API 的老基础库静默跳过，不影响游戏）----
 if (typeof adapter.onHide === 'function') {
@@ -7699,6 +8145,19 @@ if (typeof adapter.onShow === 'function') {
   try { adapter.onShow(handleShow); } catch (e) { console.log('[life] onShow 注册失败', e); }
 }
 
+// 首次进来先问一句用哪套教材：入口藏在首页角落和设置页里，很多人根本不会去点，
+// 结果拿错书学一学期。点「先用外研 Join In」也算答过，之后不再弹。
+// 自检脚本跑在 Node 里（有 process.versions.node，且不是小游戏运行时），默认不弹，
+// 否则每个用例都会被这层遮罩拦住；check_tb_first.js 会用 global.__LETTERDROP_FIRSTRUN__ 打开它。
+const NODE_TEST_ENV = (typeof process !== 'undefined' && process.versions && !!process.versions.node);
+const firstRunEnabled = !NODE_TEST_ENV ||
+  (typeof global !== 'undefined' && !!global.__LETTERDROP_FIRSTRUN__);
+if (firstRunEnabled && isFirstRunForTextbook()) {
+  tbPanel = true;
+  tbPanelFirst = true;
+  tbPanelFrom = 'nav';
+}
+
 // 启动渲染循环
 raf(loop);
 
@@ -7706,13 +8165,53 @@ raf(loop);
 if (typeof module !== 'undefined') {
   module.exports = {
     __debug: {
+      // 教材版本：切换、册次、离线音频范围（供 tools/check_textbook.js 校验）
+      textbooks: function () {
+        return textbook.list().map(function (t) {
+          return { id: t.id, name: t.name, ready: !!t.ready, count: t.count };
+        });
+      },
+      currentTextbook: function () { return textbook.current(); },
+      setTextbook: function (id) { return applyTextbook(id, true); },
+      tbPanelState: function () {
+        draw();
+        return {
+          open: !!tbPanel,
+          first: !!tbPanelFirst,
+          cards: tbPanelCards.map(function (c) { return { id: c.id, ready: !!c.ready, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }),
+          close: tbPanelClose ? { x: tbPanelClose.x, y: tbPanelClose.y, w: tbPanelClose.w, h: tbPanelClose.h } : null
+        };
+      },
+      openTbPanel: function (from) { openTextbookPanel(from); return tbPanel; },
+      grades: function () {
+        return GRADES.map(function (g) {
+          return { id: g.id, title: g.title, noAudio: !!g.noAudio, pkg: g.pkg || null };
+        });
+      },
+      packGrades: function () { return packGrades(); },
+      enterGradeState: function (id) { enterGrade(id); return state; },
+      bookWordCount: function () { return (BOOK && BOOK.all && BOOK.all.words.length) || 0; },
+      currentBookId: function () { return currentGradeId; },
+      sentOrder: function (en) {
+        // 例句弹层实际用的顺序（以当前册为锚），自检直接看这个，不用在脚本里复刻算法
+        const arr = sentListFor(currentGradeId, en);
+        return sortSentByNear(arr).map(function (o) {
+          return { bookId: o.bookId, chapIdx: o.chapIdx, wordIdx: o.wordIdx, from: o.from };
+        });
+      },
       // 例句：数据规则、反向索引、弹框排版都由 tools/check_sentences.js 校验
       sentenceOf: function (bookId, en) { return sentenceOf(bookId, en); },
       sentenceCountFor: function (bookId, en) { return sentenceCountFor(bookId, en); },
-      sentList: function (en) {
-        return (sentIndex().get(String(en).toLowerCase()) || []).map(function (o) {
+      sentList: function (en, bookId) {
+        const arr = bookId ? sentListFor(bookId, en) : (sentIndex().get(String(en).toLowerCase()) || []);
+        // 传了 bookId：按弹层同序（以当前册为锚，近的册在前）。
+        // 没传：跨教材全量，按册序 → 章节 → 词序排，先跨教材看东西时用。
+        const list = bookId ? sortSentByNear(arr) : arr.slice().sort(function (a, b) {
+          return (a.bookIdx - b.bookIdx) || (a.chapIdx - b.chapIdx) || (a.wordIdx - b.wordIdx);
+        });
+        return list.map(function (o) {
           return {
-            bookId: o.bookId, head: o.head, sent: o.sent, from: o.from,
+            bookId: o.bookId, tb: o.tb, head: o.head, sent: o.sent, from: o.from,
             bookIdx: o.bookIdx, chapIdx: o.chapIdx, wordIdx: o.wordIdx
           };
         });
@@ -7950,7 +8449,14 @@ if (typeof module !== 'undefined') {
       spellModeCards: function () { drawSpellMode(); return spellModeCards.map(function (c) { return { mode: c.mode, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },      // 单词对对碰：真实起一局并回读棋盘几何（供 tools/check_match_layout.js 校验块高与居中）
       startMatch: function (cid) { startMatch(cid || SPELL_CHAPTERS[0].id); return matchBlocks.length; },
       matchCnText: matchCnText,
-      todayGeom: function () { drawToday(); return { state: state, back: todayBackBtn, review: todayReviewBtn, share: todayShareBtn, layout: todayLayout }; },
+      todayGeom: function () { drawToday(); return { state: state, back: todayBackBtn, review: todayReviewBtn, share: todayShareBtn, layout: todayLayout, selDay: todaySelDay }; },
+      todayPickDay: function (i) {   // 自检用：等价于点第 i 根柱子（0=最早，6=今天）
+        const ch = todayLayout && todayLayout.chart;
+        if (!ch) return '';
+        if (i < 0 || i >= ch.days.length) return todaySelDay;
+        todaySelDay = ch.days[i];
+        return todaySelDay;
+      },
       buildWeeklyImage: buildWeeklyImage,
       // 结算页：几何与本局统计（供 check_gameover.js 校验）
       gameoverGeom: function () { drawGameOver(); return { back: backBtn, restart: restartBtn, review: gameoverReviewBtn, state: state }; },
@@ -7966,7 +8472,7 @@ if (typeof module !== 'undefined') {
       // 学习时长累计：自检可直接喂时间戳（真实运行由主循环调用）
       learnTick: function (t) { learnTick(t); },
       learnAcc: function () { return learnAccMs; },
-      learnFlush: function () { flushLearnTime(); },
+      learnFlush: function () { flushLearnTime(true); },
       forceGameover: function (opts) {
         opts = opts || {};
         state = 'gameover';

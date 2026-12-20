@@ -1,0 +1,118 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f3ede4;font-family:"Microsoft YaHei",sans-serif;padding:28px 32px;color:#5a2d00}
+h1{font-size:24px;margin-bottom:6px}
+.sub{color:#8a5a2b;font-size:13.5px;margin-bottom:20px}
+.row{display:flex;gap:26px;align-items:flex-start}
+.phone{width:320px;height:640px;border-radius:26px;overflow:hidden;position:relative;
+  background:linear-gradient(160deg,#fff3e0,#ffe0b2);box-shadow:0 10px 26px rgba(120,70,20,.18)}
+.cap{text-align:center;font-size:13px;color:#8a5a2b;margin-top:10px}
+.mask{position:absolute;inset:0;background:rgba(40,20,0,.45)}
+.panel{position:absolute;left:14px;right:14px;top:150px;background:#fffbf4;border-radius:18px;padding:18px 16px 14px;
+  box-shadow:0 8px 22px rgba(80,40,0,.22)}
+.pt{text-align:center;font-size:18px;font-weight:700;color:#5a2d00}
+.ps{text-align:center;font-size:11.5px;color:#b99274;margin-top:6px;margin-bottom:14px}
+.card{border-radius:12px;padding:12px 14px;margin-bottom:10px;position:relative}
+.card.on{background:#ff7a18}
+.card.off{background:rgba(255,243,230,.96);border:1.5px solid rgba(255,122,24,.45)}
+.cn{font-size:17px;font-weight:700}
+.card.on .cn{color:#fff}
+.card.off .cn{color:#5a2d00}
+.cd{font-size:11px;margin-top:6px}
+.cr{font-size:11px;margin-top:3px}
+.card.on .cd,.card.on .cr{color:rgba(255,255,255,.86)}
+.card.off .cd,.card.off .cr{color:#b99274}
+.tag{position:absolute;right:12px;top:12px;font-size:10.5px;color:rgba(255,255,255,.9)}
+.btn{margin-top:6px;height:40px;border-radius:20px;background:rgba(255,243,230,.96);border:1.5px solid rgba(120,80,40,.3);
+  display:flex;align-items:center;justify-content:center;font-size:14px;color:#8a5a2b}
+/* 首页示意 */
+.nav{padding:34px 16px 0}
+.title{font-size:20px;font-weight:700}
+.chiprow{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.chip{border:1.2px solid rgba(255,122,24,.45);background:rgba(255,255,255,.9);border-radius:12px;
+  padding:4px 9px;font-size:11.5px;color:#c85a0c}
+.note{background:#fff;border-radius:12px;padding:12px;font-size:11.5px;line-height:1.85;color:#6b4a2a;margin-top:12px;
+  box-shadow:0 4px 12px rgba(200,90,12,.10)}
+.note i{font-style:normal;color:#c85a0c;font-weight:700}
+.big{flex:1;background:#fff;border-radius:14px;padding:16px 18px;box-shadow:0 6px 18px rgba(200,90,12,.10);font-size:13;line-height:1.95;color:#6b4a2a;font-size:13.5px}
+.big b{color:#c85a0c}
+ul{margin:6px 0 0 18px}
+li{margin:3px 0}
+</style></head><body>
+<h1>首次进来先选教材</h1>
+<div class="sub">教材入口原来只有首页右上角一个小 chip + 设置页一行，新用户基本不会去点，容易拿错书学</div>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="nav">
+        <div class="title">字母点点</div>
+        <div class="chiprow"><span style="font-size:11.5px;color:#8a5a2b">拼单词 · 三上</span><span class="chip">外研 Join In ▾</span></div>
+      </div>
+      <div class="mask"></div>
+      <div class="panel">
+        <div class="pt">先选孩子用的教材</div>
+        <div class="ps">选学校发的那套，之后可在设置里切换</div>
+        <div class="card off">
+          <div class="cn">外研 Join In</div>
+          <div class="cd">剑桥 Join In 三年级起点 · 六册</div>
+          <div class="cr">武汉及湖北部分地区</div>
+        </div>
+        <div class="card off">
+          <div class="cn">人教 PEP</div>
+          <div class="cd">人教 PEP 三年级起点 · 六册</div>
+          <div class="cr">全国多数地区</div>
+        </div>
+        <div class="btn">先用外研 Join In</div>
+      </div>
+    </div>
+    <div class="cap">① 首次启动：自动弹一次（引导形态，不标「正在使用」）</div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="nav">
+        <div class="title">字母点点</div>
+        <div class="chiprow"><span style="font-size:11.5px;color:#8a5a2b">拼单词 · 三上</span><span class="chip">人教 PEP ▾</span></div>
+        <div style="margin-top:14px;display:flex;gap:10px">
+          <div style="flex:1;height:70px;border-radius:12px;background:#fff"></div>
+          <div style="flex:1;height:70px;border-radius:12px;background:#fff"></div>
+        </div>
+        <div style="margin-top:10px;height:70px;border-radius:12px;background:#fff"></div>
+        <div style="margin-top:10px;height:70px;border-radius:12px;background:#fff"></div>
+      </div>
+      <div class="mask"></div>
+      <div class="panel">
+        <div class="pt">选择教材版本</div>
+        <div class="ps">换教材后年级与单元列表会跟着变</div>
+        <div class="card off">
+          <div class="cn">外研 Join In</div>
+          <div class="cd">剑桥 Join In 三年级起点 · 六册</div>
+          <div class="cr">武汉及湖北部分地区</div>
+        </div>
+        <div class="card on">
+          <div class="tag">正在使用</div>
+          <div class="cn">人教 PEP</div>
+          <div class="cd">人教 PEP 三年级起点 · 六册</div>
+          <div class="cr">全国多数地区</div>
+        </div>
+        <div class="btn">取消</div>
+      </div>
+    </div>
+    <div class="cap">② 之后随时从右上 chip / 设置页打开（普通形态）</div>
+  </div>
+
+  <div style="flex:1">
+    <div class="big">
+      <b>触发条件</b>
+      <ul>
+        <li>没选过版本（无 <code style="font-family:monospace;font-size:12px">letter_textbook_v1</code>）</li>
+        <li>没有任何学习记录（进度存档为空）</li>
+        <li>没点过「先用外研」（无 <code style="font-family:monospace;font-size:12px">letterdrop_tb_asked</code>）</li>
+      </ul>
+      <div style="margin-top:10px"><b>不打扰的人</b>：老用户升级（已有进度）、已选过教材、点过「先用外研」——都不会再弹。</div>
+      <div style="margin-top:10px"><b>选完的变化</b>：年级与单元列表、词库、音频包、词典一起换；学习记录也换到那套书的独立一份（错词、今日、连击、星级各算各的）。</div>
+      <div style="margin-top:10px"><b>提示</b>：切换成功的 toast 会带一句「学习记录独立」，避免家长以为进度丢了。</div>
+    </div>
+  </div>
+</div>
+</body></html>

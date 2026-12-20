@@ -32,7 +32,7 @@ import imageio_ffmpeg
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DUMP = os.path.join(ROOT, "tools", "dump_audio_words.js")
 MANIFEST = os.path.join(ROOT, "data", "word_audio.js")
-ALL_GRADES = ["g3", "g3b", "g4", "g4b", "g5", "g6"]
+ALL_GRADES = ["g3", "g3b", "g4", "g4b", "g5", "g6", "p3", "p3b", "p4", "p4b", "p5", "p6"]
 
 VOICE = "en-US-AriaNeural"   # 清晰美式女声，适合儿童跟读
 RATE = "+0%"

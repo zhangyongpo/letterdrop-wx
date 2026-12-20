@@ -1,0 +1,144 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>学习记录 · 点柱切日 + 分模块时长</title>
+<style>
+  body{margin:0;padding:20px;background:#f3f1ea;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:17px;margin:0 0 6px;font-weight:400}
+  h2{font-size:12px;margin:0 0 16px;color:#9ca3af;font-weight:400}
+  .wrap{display:flex;gap:20px;align-items:flex-start}
+  .col{width:386px}
+  .cap{font-size:11.5px;color:#6b7280;margin:0 0 6px 2px}
+  .phone{position:relative;width:375px;height:800px;background:linear-gradient(#fff7ee,#ffe9d2);
+         border-radius:20px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .title{position:absolute;left:0;right:0;text-align:center;transform:translateY(-50%);font:400 30px/1.1 sans-serif;color:#5a2d00}
+  .back{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:20px;
+        background:rgba(255,255,255,.7);border:1.5px solid rgba(160,106,51,.35);color:#8a5a2b;font:400 22px/1 sans-serif}
+  .card{position:absolute;background:rgba(255,255,255,.95);border-radius:18px}
+  .card .lb{position:absolute;left:18px;top:16px;font:400 14px/1 sans-serif;color:#a98261}
+  .card .lb.hl{color:#c85a0c}
+  .tip{position:absolute;right:18px;top:16px;font:400 11.5px/1 sans-serif;color:#b99274}
+  .hint{position:absolute;left:0;right:0;bottom:4px;text-align:center;font:400 10.5px/1 sans-serif;color:#c9ab90}
+  .bignum{position:absolute;left:18px;transform:translateY(-50%);font:400 40px/1 sans-serif;color:#5a2d00}
+  .bignum span{font-size:16px;color:#a06a33;margin-left:4px}
+  .sub{position:absolute;left:18px;transform:translateY(-50%);font:400 12.5px/1 sans-serif;color:#c85a0c}
+  .r1,.r2,.r3{position:absolute;right:18px;transform:translateY(-50%);font:400 15px/1 sans-serif;color:#8a5a2b}
+  .r3{font-size:13px;color:#b99274}
+  .selcol{position:absolute;border-radius:10px}
+  .selcol.on{background:rgba(255,122,24,.18)}
+  .bar{position:absolute;border-radius:5px;background:rgba(255,150,70,.5)}
+  .bar.on{background:#ff7a18}
+  .bnum{position:absolute;width:24px;text-align:center;font:400 12px/1 sans-serif;color:#a98261}
+  .bnum.on{color:#c85a0c}
+  .wday{position:absolute;width:24px;text-align:center;font:400 12px/1 sans-serif;color:#b99274}
+  .wday.on{color:#c85a0c}
+  .cell{position:absolute;box-sizing:border-box;border-radius:10px;background:rgba(255,249,242,.7);
+        display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+  .cell.on{background:rgba(255,244,232,.95);border:1.2px solid rgba(255,122,24,.45)}
+  .cell b{font:400 12.5px/1 sans-serif;color:#b99274}
+  .cell.on b{color:#5a2d00}
+  .cell i{font:400 11.5px/1 sans-serif;font-style:normal;color:#cdb6a0;margin-top:8px}
+  .cell.on i{color:#c85a0c}
+  .cell u{font:400 11px/1 sans-serif;text-decoration:none;color:#b99274;margin-top:7px}
+  .cum div{position:absolute;left:0;right:0;text-align:center;font:400 14px/1 sans-serif;color:#8a5a2b}
+  .cum .d2{font-size:12.5px;color:#a06a33}
+  .cum .d3{font-size:12.5px;color:#b99274}
+  .btn{position:absolute;border-radius:20px;display:flex;align-items:center;justify-content:center;font:400 20px/1 sans-serif}
+  .btn.main{background:#ff7a18;color:#fff;border:2.5px solid rgba(255,255,255,.6);box-sizing:border-box}
+  .btn.ghost{background:rgba(255,255,255,.95);color:#ff7a18;border:2px solid #ff7a18;box-sizing:border-box}
+  .capnote{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:10.5px;color:#a8998a}
+</style></head><body>
+  <h1>学习记录页：点「近 7 天」柱子切到那天 + 每格记录该模块的学习时长</h1>
+  <h2>375×812 实测几何（todayGeom · 柱状图命中区 7 列 × 44.4px · 格子 100×58 · 三行时长已开启）</h2>
+  <div class="wrap">
+    <div class="col">
+      <p class="cap">默认进来：看今天，最右一列高亮；九格第三行是各玩法今天用了多久</p>
+      <div class="phone">
+  <div class="back" style="left:14px;top:58px;width:52px;height:40px;">‹</div>
+  <div class="title" style="top:46px">学习记录</div>
+  <div class="card" style="left:16px;top:120px;width:343px;height:108px">
+    <div class="lb">今天学了</div>
+    <div class="bignum" style="top:66.96px">8<span>词</span></div>
+    <div class="sub" style="top:92px">新学 3 词 · 学习 4 分钟</div>
+    <div class="r1" style="top:32.4px">答对 15 / 18</div>
+    <div class="r2" style="top:61.559999999999995px">连续 4 天</div>
+    <div class="r3" style="top:88.55999999999999px">正确率 83%</div>
+  </div>
+  <div class="card" style="left:16px;top:238px;width:343px;height:132px">
+    <div class="lb">近 7 天</div><div class="hint">点柱子可看那天的记录</div>
+    <div class="selcol" style="left:18px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:27.214285714285715px;top:77px;width:22px;height:13px"></div>
+      <div class="bnum" style="left:26.214285714285715px;top:59px">2</div><div class="wday" style="left:26.214285714285715px;top:94px">一</div><div class="selcol" style="left:62.42857142857142px;top:26px;width:40.42857142857143px;height:80px"></div><div class="wday" style="left:70.64285714285714px;top:94px">二</div><div class="selcol" style="left:106.85714285714286px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:116.07142857142858px;top:71px;width:22px;height:19px"></div>
+      <div class="bnum" style="left:115.07142857142858px;top:53px">3</div><div class="wday" style="left:115.07142857142858px;top:94px">三</div><div class="selcol" style="left:151.28571428571428px;top:26px;width:40.42857142857143px;height:80px"></div><div class="wday" style="left:159.5px;top:94px">四</div><div class="selcol" style="left:195.71428571428572px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:204.92857142857144px;top:65px;width:22px;height:25px"></div>
+      <div class="bnum" style="left:203.92857142857144px;top:47px">4</div><div class="wday" style="left:203.92857142857144px;top:94px">五</div><div class="selcol" style="left:240.14285714285717px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:249.3571428571429px;top:59px;width:22px;height:31px"></div>
+      <div class="bnum" style="left:248.3571428571429px;top:41px">5</div><div class="wday" style="left:248.3571428571429px;top:94px">六</div><div class="selcol on" style="left:284.57142857142856px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar on" style="left:293.7857142857143px;top:40px;width:22px;height:50px"></div>
+      <div class="bnum on" style="left:292.7857142857143px;top:22px">8</div><div class="wday on" style="left:292.7857142857143px;top:94px">日</div>
+  </div>
+  <div class="card" style="left:16px;top:380px;width:343px;height:258px">
+    <div class="lb">今日练习分布</div>
+    <div class="tip">单词 18 次 · 字母 2 局</div>
+    <div class="cell on" style="left:14px;top:45px;width:99.66666666666667px;height:58px">
+      <b>拼单词</b><i>12次 83%</i><u>2分</u></div><div class="cell" style="left:121.66666666666667px;top:45px;width:99.66666666666667px;height:58px">
+      <b>错词复习</b><i>未练</i></div><div class="cell on" style="left:229.33333333333334px;top:45px;width:99.66666666666667px;height:58px">
+      <b>单词配对</b><i>4次 100%</i><u>45秒</u></div><div class="cell" style="left:14px;top:111px;width:99.66666666666667px;height:58px">
+      <b>单词连连</b><i>未练</i></div><div class="cell" style="left:121.66666666666667px;top:111px;width:99.66666666666667px;height:58px">
+      <b>听写</b><i>未练</i></div><div class="cell" style="left:229.33333333333334px;top:111px;width:99.66666666666667px;height:58px">
+      <b>听音辨音</b><i>未练</i></div><div class="cell on" style="left:14px;top:177px;width:99.66666666666667px;height:58px">
+      <b>认读闪卡</b><i>2次 50%</i><u>30秒</u></div><div class="cell on" style="left:121.66666666666667px;top:177px;width:99.66666666666667px;height:58px">
+      <b>找字母</b><i>2局 60分</i><u>20秒</u></div><div class="cell" style="left:229.33333333333334px;top:177px;width:99.66666666666667px;height:58px">
+      <b>字母点点</b><i>未玩</i></div>
+  </div>
+  <div class="card cum" style="left:16px;top:648px;width:343px;height:70px">
+    <div style="top:16px">累计 128 次 · 答对 109 次 · 正确率 85%</div>
+    <div class="d2" style="top:35px">累计认识 11 词 · 学习 11 天 · 时长 1 小时11 分</div>
+    <div class="d3" style="top:54px">今日 1 个错词到期复习</div>
+  </div>
+  <div class="btn main" style="left:16px;top:726px;width:166.5px;height:46px;">查看错词本</div>
+  <div class="btn ghost" style="left:192.5px;top:726px;width:166.5px;height:46px">分享周报</div>
+  <div class="capnote">今天：拼单词 12次 83% · 2分；配对 4次 100% · 45秒</div>
+</div>
+    </div>
+    <div class="col">
+      <p class="cap">点左边第二根柱子：整页切到昨天（标题带日期、数字全换），再点最右一根回今天</p>
+      <div class="phone">
+  <div class="back" style="left:14px;top:58px;width:52px;height:40px;">‹</div>
+  <div class="title" style="top:46px">学习记录</div>
+  <div class="card" style="left:16px;top:120px;width:343px;height:108px">
+    <div class="lb hl">12月19日学了</div>
+    <div class="bignum" style="top:66.96px">5<span>词</span></div>
+    <div class="sub" style="top:92px">新学 2 词 · 学习 4 分钟</div>
+    <div class="r1" style="top:32.4px">答对 7 / 8</div>
+    <div class="r2" style="top:61.559999999999995px">学习 4 分钟</div>
+    <div class="r3" style="top:88.55999999999999px">正确率 88%</div>
+  </div>
+  <div class="card" style="left:16px;top:238px;width:343px;height:132px">
+    <div class="lb">近 7 天</div><div class="hint">点最右一根回到今天</div>
+    <div class="selcol" style="left:18px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:27.214285714285715px;top:77px;width:22px;height:13px"></div>
+      <div class="bnum" style="left:26.214285714285715px;top:59px">2</div><div class="wday" style="left:26.214285714285715px;top:94px">一</div><div class="selcol" style="left:62.42857142857142px;top:26px;width:40.42857142857143px;height:80px"></div><div class="wday" style="left:70.64285714285714px;top:94px">二</div><div class="selcol" style="left:106.85714285714286px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:116.07142857142858px;top:71px;width:22px;height:19px"></div>
+      <div class="bnum" style="left:115.07142857142858px;top:53px">3</div><div class="wday" style="left:115.07142857142858px;top:94px">三</div><div class="selcol" style="left:151.28571428571428px;top:26px;width:40.42857142857143px;height:80px"></div><div class="wday" style="left:159.5px;top:94px">四</div><div class="selcol" style="left:195.71428571428572px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:204.92857142857144px;top:65px;width:22px;height:25px"></div>
+      <div class="bnum" style="left:203.92857142857144px;top:47px">4</div><div class="wday" style="left:203.92857142857144px;top:94px">五</div><div class="selcol on" style="left:240.14285714285717px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar on" style="left:249.3571428571429px;top:59px;width:22px;height:31px"></div>
+      <div class="bnum on" style="left:248.3571428571429px;top:41px">5</div><div class="wday on" style="left:248.3571428571429px;top:94px">六</div><div class="selcol" style="left:284.57142857142856px;top:26px;width:40.42857142857143px;height:80px"></div><div class="bar" style="left:293.7857142857143px;top:40px;width:22px;height:50px"></div>
+      <div class="bnum" style="left:292.7857142857143px;top:22px">8</div><div class="wday" style="left:292.7857142857143px;top:94px">日</div>
+  </div>
+  <div class="card" style="left:16px;top:380px;width:343px;height:258px">
+    <div class="lb">当天练习分布</div>
+    <div class="tip">单词 8 次 · 字母 0 局</div>
+    <div class="cell on" style="left:14px;top:45px;width:99.66666666666667px;height:58px">
+      <b>拼单词</b><i>3次 100%</i><u>3分</u></div><div class="cell" style="left:121.66666666666667px;top:45px;width:99.66666666666667px;height:58px">
+      <b>错词复习</b><i>未练</i></div><div class="cell" style="left:229.33333333333334px;top:45px;width:99.66666666666667px;height:58px">
+      <b>单词配对</b><i>未练</i></div><div class="cell" style="left:14px;top:111px;width:99.66666666666667px;height:58px">
+      <b>单词连连</b><i>未练</i></div><div class="cell" style="left:121.66666666666667px;top:111px;width:99.66666666666667px;height:58px">
+      <b>听写</b><i>未练</i></div><div class="cell on" style="left:229.33333333333334px;top:111px;width:99.66666666666667px;height:58px">
+      <b>听音辨音</b><i>5次 80%</i><u>1分</u></div><div class="cell" style="left:14px;top:177px;width:99.66666666666667px;height:58px">
+      <b>认读闪卡</b><i>未练</i></div><div class="cell" style="left:121.66666666666667px;top:177px;width:99.66666666666667px;height:58px">
+      <b>找字母</b><i>未玩</i></div><div class="cell" style="left:229.33333333333334px;top:177px;width:99.66666666666667px;height:58px">
+      <b>字母点点</b><i>未玩</i></div>
+  </div>
+  <div class="card cum" style="left:16px;top:648px;width:343px;height:70px">
+    <div style="top:16px">累计 128 次 · 答对 109 次 · 正确率 85%</div>
+    <div class="d2" style="top:35px">累计认识 11 词 · 学习 11 天 · 时长 1 小时11 分</div>
+    <div class="d3" style="top:54px">今日 1 个错词到期复习</div>
+  </div>
+  <div class="btn main" style="left:16px;top:726px;width:166.5px;height:46px;">查看错词本</div>
+  <div class="btn ghost" style="left:192.5px;top:726px;width:166.5px;height:46px">分享周报</div>
+  <div class="capnote">昨天：拼单词 3次 100% · 3分；辨音 5次 80% · 1分</div>
+</div>
+    </div>
+  </div>
+</body></html>

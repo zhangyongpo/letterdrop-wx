@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>人教 PEP 词库落地预览</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#f4efe7; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding:34px 40px 40px; color:#5a2d00; }
+  h1 { font-size:26px; font-weight:600; letter-spacing:.5px; }
+  .sub { font-size:14px; color:#a06a33; margin-top:8px; }
+  .row { display:flex; gap:36px; margin-top:24px; align-items:flex-start; }
+  .col { width:375px; flex:0 0 375px; }
+  .cap { font-size:14px; color:#8a5a2b; margin-bottom:10px; text-align:center; }
+  .cap b { color:#c85a0c; }
+
+  .phone { width:375px; height:730px; border-radius:26px; overflow:hidden; position:relative;
+    background:linear-gradient(180deg,#fff3e0 0%,#ffe0b2 100%); box-shadow:0 8px 26px rgba(120,70,20,.16); }
+  .gear { position:absolute; left:14px; top:14px; width:42px; height:42px; border-radius:21px;
+    background:rgba(255,255,255,.82); border:1.5px solid rgba(255,122,24,.45);
+    display:flex; align-items:center; justify-content:center; font-size:19px; color:#ff7a18; }
+  .title { position:absolute; left:0; right:0; top:42px; text-align:center; font-size:35px; color:#5a2d00; }
+  .subtitle { position:absolute; left:0; right:0; top:90px; text-align:center; font-size:15px; color:#8a5a2b; }
+
+  .today { position:absolute; left:16px; top:112px; width:343px; height:44px; border-radius:12px;
+    background:rgba(255,255,255,.95); border:1.5px solid rgba(255,122,24,.18);
+    display:flex; align-items:center; justify-content:space-between; padding:0 14px; }
+  .today .n { font-size:16px; font-weight:600; color:#c85a0c; }
+  .today .v { font-size:13px; color:#b99274; }
+
+  .lbl { position:absolute; left:20px; width:335px; font-size:13px; color:#a06a33; }
+  .lbl .r { position:absolute; right:0; color:#b99274; font-size:12px; }
+  .tile { position:absolute; height:65px; border-radius:14px; background:rgba(255,255,255,.82);
+    border:1.5px solid rgba(255,122,24,.45); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; }
+  .tile .t { font-size:17px; color:#c85a0c; }
+  .tile .s { font-size:12px; color:#b99274; margin-top:3px; }
+
+  .tbchip { position:absolute; height:24px; white-space:nowrap; border-radius:12px; background:rgba(255,255,255,.9);
+    border:1.2px solid rgba(255,122,24,.45); display:flex; align-items:center;
+    gap:5px; padding:0 8px; font-size:12.5px; color:#c85a0c; }
+  .tbchip .ar { width:0; height:0; border-left:3.5px solid transparent; border-right:3.5px solid transparent;
+    border-top:4.5px solid #c85a0c; margin-top:2px; }
+
+  .chips { position:absolute; left:16px; display:flex; gap:6px; }
+  .chip { width:52px; height:32px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+    font-size:13px; background:rgba(255,255,255,.82); border:1.5px solid rgba(255,122,24,.45); color:#8a5a2b; }
+  .chip.on { background:#ff7a18; border:none; color:#fff; }
+
+  .unit { position:absolute; height:65px; border-radius:14px; background:#ff7a18;
+    display:flex; flex-direction:column; justify-content:center; padding:0 14px; color:#fff; }
+  .unit .u1 { font-size:12px; opacity:.82; }
+  .unit .u2 { font-size:16px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* 章节页 */
+  .chap { position:absolute; left:16px; width:343px; height:65px; border-radius:14px;
+    background:rgba(255,255,255,.82); border:1.5px solid rgba(255,122,24,.45);
+    display:flex; align-items:center; padding:0 14px; }
+  .chap .l { flex:1; min-width:0; }
+  .chap .l .t { font-size:16px; color:#5a2d00; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chap .l .s { font-size:12px; color:#b99274; margin-top:3px; }
+  .chap .n { font-size:13px; color:#c85a0c; margin-left:10px; }
+
+  /* 词表 */
+  .wrow { position:absolute; left:16px; width:343px; height:56px; border-radius:14px;
+    background:rgba(255,255,255,.86); border:1.5px solid rgba(255,122,24,.18);
+    display:flex; align-items:center; padding:0 14px; }
+  .wrow .sp { width:26px; height:26px; border-radius:13px; background:rgba(255,122,24,.14);
+    display:flex; align-items:center; justify-content:center; font-size:13px; color:#c85a0c; margin-right:10px; }
+  .wrow .en { font-size:16px; color:#5a2d00; letter-spacing:.3px; }
+  .wrow .cn { font-size:13px; color:#8a5a2b; margin-left:10px; }
+  .wrow .tag { margin-left:auto; font-size:11.5px; color:#b99274; }
+
+  .gray { background:rgba(255,255,255,.6); border-color:rgba(120,80,40,.18); }
+  .gray .sp { background:rgba(120,80,40,.12); color:#a08060; }
+
+  .toast { position:absolute; left:50%; transform:translateX(-50%); bottom:120px;
+    background:rgba(40,20,0,.78); color:#fff; font-size:13px; padding:9px 16px; border-radius:14px; white-space:nowrap; }
+
+  .board { margin-top:24px; display:flex; gap:14px; }
+  .cardx { flex:1; background:#fffaf3; border-radius:16px; padding:16px 18px; box-shadow:0 4px 14px rgba(120,70,20,.10); }
+  .cardx h3 { font-size:15px; color:#c85a0c; font-weight:600; margin-bottom:10px; }
+  .cardx table { width:100%; border-collapse:collapse; font-size:13px; }
+  .cardx td { padding:5px 0; color:#7a4a1e; }
+  .cardx td.v { text-align:right; color:#5a2d00; font-variant-numeric:tabular-nums; }
+  .cardx .ok { color:#3f8f4a; }
+  .cardx .warn { color:#c85a0c; }
+
+  .notes { margin-top:22px; font-size:13.5px; color:#7a4a1e; line-height:1.95; }
+  .notes b { color:#c85a0c; }
+</style>
+</head>
+<body>
+  <h1>人教 PEP 词库 · 已接入（词表全量，音频先做三上 / 四上）</h1>
+  <div class="sub">375×812 逻辑像素，配色与字号沿用 game.js 现有常量；页面为静态示意，数据取自真实词表</div>
+
+  <div class="row">
+    <!-- 1 首页 -->
+    <div class="col">
+      <div class="cap">① 首页：版本 chip 已显示 <b>人教 PEP</b></div>
+      <div class="phone">
+        <div class="gear">⚙</div>
+        <div class="title">字母拼拼</div>
+        <div class="subtitle">找字母 · 选单元拼单词</div>
+        <div class="today"><div><span class="n">今日学习</span></div><div class="v">12 词 · 连续 3 天</div></div>
+
+        <div class="lbl" style="top:168px;">找字母<span class="r">最高 42 / 30</span></div>
+        <div class="tile" style="left:16px; top:192px; width:169px;"><div class="t">字母掉落</div><div class="s">抢点</div></div>
+        <div class="tile" style="left:190px; top:192px; width:169px;"><div class="t">字母点点</div><div class="s">清屏</div></div>
+
+        <div class="lbl" style="top:277px;">拼单词
+          <div class="tbchip" style="left:250px; top:-2px;">人教 PEP<span class="ar"></span></div>
+        </div>
+
+        <div class="chips" style="top:303px;">
+          <div class="chip on">三上</div><div class="chip">三下</div><div class="chip">四上</div>
+          <div class="chip">四下</div><div class="chip">五上</div><div class="chip">六上</div>
+        </div>
+
+        <div class="unit" style="left:16px; top:345px; width:169px;"><div class="u1">Unit 1</div><div class="u2">Making friends</div></div>
+        <div class="unit" style="left:190px; top:345px; width:169px;"><div class="u1">Unit 2</div><div class="u2">Different families</div></div>
+        <div class="unit" style="left:16px; top:421px; width:169px;"><div class="u1">Unit 3</div><div class="u2">Amazing animals</div></div>
+        <div class="unit" style="left:190px; top:421px; width:169px;"><div class="u1">Unit 4</div><div class="u2">Plants around us</div></div>
+        <div class="unit" style="left:16px; top:497px; width:169px;"><div class="u1">Unit 5</div><div class="u2">The colourful world</div></div>
+        <div class="unit" style="left:190px; top:497px; width:169px;"><div class="u1">Unit 6</div><div class="u2">Useful numbers</div></div>
+      </div>
+    </div>
+
+    <!-- 2 章节页 -->
+    <div class="col">
+      <div class="cap">② 进册：六单元，标题用教材原英文名</div>
+      <div class="phone">
+        <div class="gear">‹</div>
+        <div class="title" style="top:40px; font-size:30px;">三年级上册</div>
+        <div class="subtitle" style="top:86px;">PEP · 2024 秋版 · 111 词</div>
+
+        <div class="chap" style="top:130px;"><div class="l"><div class="t">Unit 1 · Making friends</div><div class="s">打招呼、认识新朋友</div></div><div class="n">18 词</div></div>
+        <div class="chap" style="top:203px;"><div class="l"><div class="t">Unit 2 · Different families</div><div class="s">家人称谓</div></div><div class="n">20 词</div></div>
+        <div class="chap" style="top:276px;"><div class="l"><div class="t">Unit 3 · Amazing animals</div><div class="s">动物与形容词</div></div><div class="n">22 词</div></div>
+        <div class="chap" style="top:349px;"><div class="l"><div class="t">Unit 4 · Plants around us</div><div class="s">水果、植物、自然</div></div><div class="n">19 词</div></div>
+        <div class="chap" style="top:422px;"><div class="l"><div class="t">Unit 5 · The colourful world</div><div class="s">颜色</div></div><div class="n">16 词</div></div>
+        <div class="chap" style="top:495px;"><div class="l"><div class="t">Unit 6 · Useful numbers</div><div class="s">数字 1–10</div></div><div class="n">16 词</div></div>
+        <div class="chap" style="top:568px; background:#ff7a18; border:none; color:#fff;">
+          <div class="l"><div class="t" style="color:#fff;">全部单元</div><div class="s" style="color:rgba(255,255,255,.86);">111 个词条 · 含短语</div></div>
+          <div class="n" style="color:#fff;">词库</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 词表 -->
+    <div class="col">
+      <div class="cap">③ 词表 / 词典：三上四上 <b>有真发音</b>，其余册走拼读</div>
+      <div class="phone">
+        <div class="gear">‹</div>
+        <div class="title" style="top:40px; font-size:28px;">全部单词</div>
+        <div class="subtitle" style="top:84px;">三年级上册 · 按教材顺序</div>
+
+        <div class="wrow" style="top:124px;"><div class="sp">🔊</div><div class="en">name</div><div class="cn">名字</div><div class="tag">U1</div></div>
+        <div class="wrow" style="top:188px;"><div class="sp">🔊</div><div class="en">nice</div><div class="cn">好的；友善的</div><div class="tag">U1</div></div>
+        <div class="wrow" style="top:252px;"><div class="sp">🔊</div><div class="en">ear</div><div class="cn">耳朵</div><div class="tag">U1</div></div>
+        <div class="wrow" style="top:316px;"><div class="sp">🔊</div><div class="en">hand</div><div class="cn">手</div><div class="tag">U1</div></div>
+
+        <div class="wrow" style="top:392px;"><div class="sp">🔊</div><div class="en">eye</div><div class="cn">眼睛</div><div class="tag">U1</div></div>
+        <div class="wrow" style="top:456px;"><div class="sp">🔊</div><div class="en">mouth</div><div class="cn">嘴</div><div class="tag">U1</div></div>
+
+        <div class="toast">四上及以后有配音的册，点喇叭直接读整词</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="cardx">
+      <h3>词表规模（全量已落盘）</h3>
+      <table>
+        <tr><td>三上 / 三下</td><td class="v">111 / 114 词</td></tr>
+        <tr><td>四上 / 四下</td><td class="v">110 / 139 词</td></tr>
+        <tr><td>五上 / 六上</td><td class="v">119 / 144 词</td></tr>
+        <tr><td>合计</td><td class="v">737 词 · 37 单元</td></tr>
+        <tr><td>单元标题</td><td class="v ok">人教社官网原英文</td></tr>
+      </table>
+    </div>
+    <div class="cardx">
+      <h3>发音覆盖（本版）</h3>
+      <table>
+        <tr><td>三上 p3</td><td class="v ok">110 mp3 + 110 中文</td></tr>
+        <tr><td>四上 p4</td><td class="v ok">109 mp3 + 109 中文</td></tr>
+        <tr><td>三下 / 四下 / 五上 / 六上</td><td class="v warn">待续，走拼读兜底</td></tr>
+        <tr><td>后缀体积</td><td class="v">p3 1.79 · p4 1.89 MiB</td></tr>
+      </table>
+    </div>
+    <div class="cardx">
+      <h3>包体（构建实测）</h3>
+      <table>
+        <tr><td>主包</td><td class="v">1.63 / 4.00 MiB</td></tr>
+        <tr><td>分包（8 个）</td><td class="v">19.69 MiB</td></tr>
+        <tr><td>总包</td><td class="v ok">21.32 / 30.00 MiB</td></tr>
+        <tr><td>余量</td><td class="v">8.68 MiB（≈ 后续 5 册配音）</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>无配音册的体验</b>：进册不下载、不等待，点喇叭提示「本册配音准备中，先用字母拼读」，字母仍会逐个念出来 —— 不静默、不报错。<br>
+    <b>两个版本互不干扰</b>：外研六册与 PEP 六册各在自己的分包里，同名词（如 fine、gift）各自存一份，中文释义按各自教材显示。<br>
+    <b>切版本会带走的东西</b>：选中的册回到切换后第一册；家长设置里的「离线音频」只列当前教材有配音的册（外研 6 / 人教 2）。
+  </div>
+</body>
+</html>

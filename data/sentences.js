@@ -1054,3 +1054,7 @@ module.exports = {
     friendship: 'Our friendship is very good.'
   }
 };
+
+// 人教 PEP 六册例句（独立表 + 独立校验器 tools/check_sentences_pep.js）
+// 两套教材各算各的零超前词表，这里只做合并，词条互不覆盖（册次 id 不重复）。
+Object.assign(module.exports, require('./sentences_pep'));

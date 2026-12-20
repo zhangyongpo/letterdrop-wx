@@ -1,5 +1,59 @@
 # 字母拼拼 · 微信小游戏（letterdrop-wx）
 
+## 2026-12-20 人教 PEP 词库接入：全量词表 + 三上四上配音
+
+上一轮加的是「版本入口」，人教卡片还是灰的。这一轮把 PEP 真正接进来：**六册 737 词全量落盘**，配音只做三上 / 四上两册，其余四册先走拼读兜底。
+
+**1）词表：官网目录 + 第三方词表互校。** 词条来自 `pinyingezi.cn` 的逐单元同步词表（单元 → 单词 → 中文，结构稳定，数量与页面声明一致）；单元英文标题来自 `pep.com.cn/zslth/yyptzy/xypep/<册>/` 目录页，逐单元用主题词核对过（如四下 U4 的 trousers / shorts / jacket 对上 `Going shopping`）。
+
+| 册次 | 词数 | 单元数 | 说明 |
+| --- | --- | --- | --- |
+| p3 三上 | 111 | 6 | Making friends … Useful numbers |
+| p3b 三下 | 114 | 6 | Meeting new people … Numbers in life |
+| p4 四上 | 110 | 6 | Helping at home … Changing for the seasons |
+| p4b 四下 | 139 | 7 | Numbers（数字复习）+ Class rules … From farm to table |
+| p5 五上 | 119 | 6 | Different friends … Nature and us |
+| p6 六上 | 144 | 6 | Amazing places … Energy, nature and us |
+| 合计 | 737 | 37 | 新版只出到六上，五下 / 六下未启用 |
+
+**2）口径修正：人教也是六册，不是八册。** 2024 修订版从三上（2024 秋）逐年推进，目前公开到六上；五下 / 六下 2027 春才启用。`textbook_index.js` 里的八册占位已删，`count` 改「6 册」。
+
+**3）分包只给有音频的册。** `wx.loadSubpackage` 的分包名就是册次 id，所以 game.json 只加 `p3`、`p4`（此前误写 pep3/pep4，与 id 对不上，已改）。另外四册的数据在主包 `data/words_pep.js`（约 40 KB），不需要分包，也就不会有「分包目录不存在」的构建报错。
+
+**4）无配音册的入口要挡住下载。** 新增 `needGradeDownload(id)`：已缓存 → 不下载；`noAudio` → 也不下载，直接进册。首页点单元、点辨音、年级页点册三处都换用这个判定，否则会掉进「下载失败」页。
+
+**5）喇叭兜底要说人话。** 未配音册点喇叭原来提示「这个词暂时没有录音」，容易被当成坏词。现在按册区分：本册无配音时提示「本册配音准备中，先用字母拼读」，字母仍逐个念出来。
+
+**6）离线音频只列当前教材的册。** 设置页原来写死六册，切到人教会显示 6 册（其中 4 册没有包）。`utils/audio.js` 加 `setPackScope / packGrades`，game.js 在切版本和启动时按 `GRADES.filter(g => !g.noAudio)` 同步：外研 6 册、人教目前 2 册，页头计数、体积合计、全部下载都跟着变。
+
+**7）顺手修掉一个致命旧 bug。** `gradesOfTextbook` / `applyTextbook` 调用的 `textbookById()` 从来没定义过 —— 之前一按版本卡就抛 `ReferenceError`，只是没测到这条路径。现在补上（按 id 取，缺省回第一个）。
+
+**8）体积（构建实测）。**
+
+| 项 | 数值 |
+| --- | --- |
+| 主包 | 1.63 / 4.00 MiB（+40 KB 词表数据） |
+| 分包 | 19.69 MiB（8 个：外研 6 + p3 1.79 + p4 1.89） |
+| 总包 | 21.32 / 30.00 MiB，余 8.68 MiB |
+| 音频 | 220 条英文 mp3（110 + 109）、220 条中文释义音 |
+
+**9）新增两个自检。**
+
+- `tools/check_pep.js`：六册结构（单元数、非空、en/cn 齐全）、单元名是英文且编号从 1 连号、cid 与单元号一致、分包与 game.json 对齐、发音清单与词条一一对应且 mp3 真在包内、同册 slug 不撞。2581 项。
+- `tools/check_textbook.js`：两版本就绪、切人教后册次换成 p3…p6 且首页正常出图、无配音册进册不下载、有配音册走分包、离线音频范围跟着教材走、切回外研能恢复并落盘。7 项。
+
+**10）新增文件 / 改动。**
+
+- `data/words_pep.js`（生成物，勿手改）：六册 `chapters / all`，单元 `name` 形如 `Unit 1 · Making friends`，四下 `Numbers` 单独成章 `id: 'pre'`。
+- `tools/gen_pep_data.js`：由 `tools/pep_words.json` + 官网单元名生成上面这份数据，单元号与 cid 的对齐逻辑集中在这里。
+- `tools/fetch_pep_words.js`、`tools/pep_words.json`：抓取脚本与原始结果（保留，便于日后补五下 / 六下）。
+- `tools/dump_cn_audio_words.js`：中文 TTS 词条来源改走 `GRADES_JOININ + GRADES_PEP`（之前只遍历外研，人教中文音生成 0 条）。
+- `tools/gen_words_audio.py`、`tools/gen_cn_audio.py`：`ALL_GRADES` 加 p3…p6。
+- `docs/preview-pep.html` / `.png`：三屏预览（首页 chip / 六单元 / 词表 + 体积表）。
+- 校验：`node --check game.js` → `SYNTAX_OK`；原有 8 项自检 + 2 项新增全绿（`CHECKS_DONE`）；`node scripts\build.js` → `BUILD_OK`。
+
+**待办（下一轮）**：三下 / 四下 / 五上 / 六上的配音（按 p3 实测 1.79 MiB/册估约 7.2 MiB，总包约 28.5 MiB，仍在 30 以内但余量只剩 1.5 MiB，可考虑重合词复用或按需下载）；人教词表的例句（737 句，零超前口径还没做）。
+
 ## 2026-12-19 滚动统一：加惯性、去每帧重排
 
 列表「卡、不跟手、抬手就停」是三件事叠在一起：每帧重算排版、每帧新建临时对象、抬手没有任何速度延续。
@@ -771,3 +825,38 @@ python tools/gen_cn_audio.py --manifest-only    # 只按现有 mp3 重建 data/c
   2. **学习时长**：`days[k].dur` 记录每日学习秒数、`stats.durationSec` 记累计；`addDuration(sec)` 按秒累加并算学习活跃/连续天数。`game.js` 新增 `learnActive() / learnTick() / flushLearnTime()`：只在真实练习页（playing / dotMode / spell / wordList / match / link / dictation / flash / minpair）计时，主循环单帧最多计 1 秒，每 15 秒落盘一次，离开练习页或切后台时把零头按秒结算；首页/菜单/设置/记录页/结算页不计。
   3. **找字母、字母点点**：`recordGame('drop'|'dot', score)` 记录每日局数、总分、当日最高分及累计局数（`stats.dropGames/dotGames`），`endGame()` 走 `sessionRecorded` 防重复计数；首页今日条在只有字母游戏时显示「字母游戏 N 局」，只计时长时显示「学习 X 分钟」。
   展示：学习记录页今日卡补「学习 X 分钟」；今日练习分布改为 **3×3 九格**（7 种单词玩法 + 找字母 / 字母点点，字母玩法显示「N 局 · 当日最高分」），表头改「单词 N 次 · 字母 M 局」；累计卡扩为三行，加累计学习时长；周报底部补「本周学习 X · 字母游戏 N 局」。新增自检 `tools/check_learning_ext.js`（数据层 / 闪卡与 endGame 接入 / 计时 / 9 格几何 / 首页条 / 周报），全量 **35/35 通过**，`game.js`、`utils/progress.js` 已同步 dist 并 `cmp` 一致。
+
+## 2026-12-20 教材版本入口（外研 Join In / 人教 PEP）
+
+**背景**：产品目前只支持外研剑桥 Join In（武汉主城区用这套）。要扩人教 PEP（覆盖十几个省），
+第一件要解决的不是数据，是「用户怎么知道自己在学哪套书、怎么换」。
+
+**入口位置**：首页「拼单词」行右侧。这一行原来显示册次（如「三上」），但下面 chip 行已经标了册次，
+右侧空着正好放版本，形成「版本 → 年级 → 单元」三级往下走的结构。chip 高 24、字号 12.5，
+是单元卡（65）的三分之一，刻意做成「信息标签」而不是按钮——一学期用一次的入口不该抢练习按钮的注意力，
+也不新增任何纵向高度。
+
+**面板**：`drawTextbookPanel()` 覆盖层（不是独立页），两张版本卡 + 取消。点遮罩空白也关。
+未就绪的版本（人教 PEP，`ready:false`）点击只弹提示「词库整理中，下一版开放」，不会真的切走。
+
+**设置页**：教材版本 + 离线音频改成两枚半宽胶囊并排（各 52 高）。
+原本两个整行会把「恢复默认」顶出安全区（实测 796 > 778），并排后总高只相当于原来一行。
+顺序上教材在前，因为换教材决定了要下哪几册音频。
+
+**新增文件**
+- `data/textbook_index.js`：版本清单（name / short / region / desc / count / ready / grades）。
+  `grades: null` 表示复用 `book_index.js` 的六册；人教自带八册（id 前缀 `p`，避免与 g3/g3b 撞名）。
+- `utils/textbook.js`：当前版本读写（`letter_textbook_v1`），坏数据/未就绪版本回退到 joinin。
+
+**game.js 改动**
+- `const { BOOKS, GRADES }` → `GRADES: JOININ_GRADES` + `let GRADES`：册次列表变成随版本重建的变量，
+  其余代码仍读 `GRADES`，调用点无需改。
+- 新增 `gradesOfTextbook()` / `applyTextbook()`：换教材等于换了一整套书，选中册回第一册、滚动位置归零。
+- `drawTextbookChip()` / `drawTextbookPanel()` / `openTextbookPanel()` / `closeTextbookPanel()` / `handleTextbookPanelTap()`。
+- `draw()` 末尾 `if (tbPanel) drawTextbookPanel()`，面板盖在首页或设置页之上，`tbPanelFrom` 记录关闭后回哪页。
+
+**还没做**：人教 PEP 的词表、例句、音频都还没有，所以 `ready:false`。
+接线顺序建议：词表 → 例句 → 三上/四上音频（约 3.5 MB，总包 21 MB 仍有余量）→ 其余六册等转 CDN。
+
+**校验**：`node --check game.js` OK；8 项自检全绿；`node scripts\build.js` → 主包 1.58 / 分包 16.02 / 总包 17.60 MiB，BUILD_OK。
+预览：`docs/preview-textbook.html` / `.png`。

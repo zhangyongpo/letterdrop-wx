@@ -5,7 +5,7 @@
 // 数据源仍是 data/*.js（单一数据源），按 slug 去重后与 tools/dump_audio_words.js 的键集合一致。
 // 用法：node tools/dump_cn_audio_words.js > cn_words.json
 
-const { BOOKS, GRADES, slug } = require('../data/book_index');
+const { BOOKS, GRADES_JOININ, GRADES_PEP, slug } = require('../data/book_index');
 
 // 中文释义含括号补充、分号、省略号等，直接交给 TTS 会读成「括号」「分号」或长时间停顿。
 // 这里只清洗用于「朗读」的文本，屏幕上显示的释义仍用词表原文，不受影响。
@@ -23,7 +23,7 @@ function ttsText(cn) {
 }
 
 const out = {};
-GRADES.forEach((g) => {
+GRADES_JOININ.concat(GRADES_PEP).forEach((g) => {
   const map = {};
   const book = BOOKS[g.id];
   if (book) {
