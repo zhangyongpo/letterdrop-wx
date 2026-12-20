@@ -171,9 +171,9 @@ function notifyFallback(word) {
 // 免得升级后拿着「已缓存」去读一份已经换掉的音频。
 const PACK_KEY = 'letterdrop_audio_pack';
 const AUDIO_PACK_V = 2;
-const PACK_GRADES = ['g3', 'g3b', 'g4', 'g4b', 'g5', 'g6', 'p3', 'p4'];
+const PACK_GRADES = ['g3', 'g3b', 'g4', 'g4b', 'g5', 'g6', 'p3', 'p4', 'p5', 'p6'];
 // 每册分包的实际体积（MiB，2026-12 构建实测），只用于设置页的「约 X MB」
-const PACK_MB = { g3: 3.23, g3b: 3.34, g4: 3.21, g4b: 1.71, g5: 2.34, g6: 2.18, p3: 1.79, p4: 1.89 };
+const PACK_MB = { g3: 3.23, g3b: 3.34, g4: 3.21, g4b: 1.71, g5: 2.34, g6: 2.18, p3: 1.79, p4: 1.89, p5: 2.03, p6: 2.54 };
 let packReg = null;
 
 function readPackReg() {

@@ -69,7 +69,7 @@ test('切到人教：册次换成 p 前缀，首页仍能出图', () => {
   assert.strictEqual(dbg.currentTextbook(), 'pep');
   const gs = dbg.grades();
   assert.deepStrictEqual(gs.map((g) => g.id), ['p3', 'p3b', 'p4', 'p4b', 'p5', 'p6']);
-  assert.deepStrictEqual(gs.filter((g) => g.noAudio).map((g) => g.id), ['p3b', 'p4b', 'p5', 'p6'], '只有三上四上有配音');
+  assert.deepStrictEqual(gs.filter((g) => g.noAudio).map((g) => g.id), ['p3b', 'p4b'], '人教只有三下四下没配音');
   const cards = dbg.navCards();
   assert.ok(cards.length >= 3, '首页应能正常渲染出卡片');
   assert.strictEqual(dbg.bookWordCount(), 111, '当前册应切到人教三上（111 词）');
@@ -91,8 +91,8 @@ test('有配音册走分包，下完进章节页', () => {
   assert.strictEqual(dbg.bookWordCount(), 110, '四上应 110 词');
 });
 
-test('离线音频范围跟着教材走：人教只有 2 册', () => {
-  assert.deepStrictEqual(dbg.packGrades(), ['p3', 'p4']);
+test('离线音频范围跟着教材走：人教 4 册有声（三上/四上/五上/六上）', () => {
+  assert.deepStrictEqual(dbg.packGrades(), ['p3', 'p4', 'p5', 'p6']);
 });
 
 test('切回外研能恢复，且写进本地存储', () => {

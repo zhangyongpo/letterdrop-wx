@@ -12,6 +12,8 @@
     { "name": "g5", "root": "subpackages/g5/" },
     { "name": "g6", "root": "subpackages/g6/" },
     { "name": "p3", "root": "subpackages/p3/" },
-    { "name": "p4", "root": "subpackages/p4/" }
+    { "name": "p4", "root": "subpackages/p4/" },
+    { "name": "p5", "root": "subpackages/p5/" },
+    { "name": "p6", "root": "subpackages/p6/" }
   ]
 }

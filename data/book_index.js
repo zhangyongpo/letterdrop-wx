@@ -53,8 +53,8 @@ const GRADES_PEP = [
   { id: 'p3b', title: '三年级下册', sub: 'PEP · 2025 春版', pkg: null, noAudio: true },
   { id: 'p4',  title: '四年级上册', sub: 'PEP · 2025 秋版', pkg: 'p4' },
   { id: 'p4b', title: '四年级下册', sub: 'PEP · 2026 春版', pkg: null, noAudio: true },
-  { id: 'p5',  title: '五年级上册', sub: 'PEP · 2026 秋版', pkg: null, noAudio: true },
-  { id: 'p6',  title: '六年级上册', sub: 'PEP · 2027 秋版', pkg: null, noAudio: true }
+  { id: 'p5',  title: '五年级上册', sub: 'PEP · 2026 秋版', pkg: 'p5' },
+  { id: 'p6',  title: '六年级上册', sub: 'PEP · 2027 秋版', pkg: 'p6' }
 ];
 
 const GRADES = GRADES_JOININ;

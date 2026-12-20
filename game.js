@@ -122,7 +122,7 @@ function applyTextbook(id, silent) {
 }
 
 // 家长设置里的「离线音频」只列当前教材真正有发音的册：
-// 外研六册都在；人教本版只有三上 / 四上，其余四册 noAudio（没有分包可下，也不该占位）。
+// 外研六册都在；人教三上 / 四上 / 五上 / 六上有配音，三下 / 四下 noAudio（没有分包可下，也不该占位）。
 function syncPackScope() {
   setPackScope(GRADES.filter((g) => !g.noAudio).map((g) => g.id));
 }
@@ -3288,7 +3288,7 @@ function needGradeDownload(id) {
 }
 
 // 进入某年级：已加载则直接进章节页，否则先下载该年级的发音分包
-// 例外：该册本轮没配发音（GRADES 里 noAudio，如人教三下 / 四下 / 五上 / 六上），
+// 例外：该册本轮没配发音（GRADES 里 noAudio，如人教三下 / 四下），
 // 没有分包可下，直接进册，喇叭由 audio.js 回退成逐字母拼读。
 function enterGrade(id) {
   navBookId = id;                 // 首页册次 chip 跟着记一下，回来还是这本
