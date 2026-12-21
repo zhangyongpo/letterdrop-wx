@@ -4181,8 +4181,7 @@ let mnBackBtn = null, mnNextBtn = null, mnSpeaker = null, mnAgainBtn = null;
 let mnTabs = [];
 let mnChoiceRects = [];
 
-// 问答两侧的「答案语言」：英→中/听音→中 选中文释义，中→英 选英文单词
-function mnAskKey() { return 'cn'; }                        // 题干字段
+// 候选侧的「答案语言」：英→中/听音→中 选中文释义，中→英 选英文单词
 function mnAnswerKey() { return mnMode === 'cnen' ? 'en' : 'cn'; }   // 候选字段
 
 // 取本单元可出题的词：与 getChapterWordsPlain 同源（跳过短语与重复词），
@@ -4273,9 +4272,12 @@ function mnNext() {
 }
 
 function mnSetMode(mode) {
-  if (mnMode === mode) return;
+  // 已作答/结算后不能再换方向重铺当前题：否则同一个词能再答一次，
+  // recordCorrect / recordWrong 会重复累计。要先点「下一题」，再换方向。
+  if (mnMode === mode || mnDone || mnPicked >= 0) return false;
   mnMode = mode;
   mnDeal();                                   // 换模式重新铺当前题（听音模式会自动念一次）
+  return true;
 }
 
 function drawMeaning() {
@@ -8554,13 +8556,17 @@ function handleTouchStart(e) {
     return;
   } else if (state === 'meaning') {
     if (hit(mnBackBtn, px, py)) { state = 'spellMode'; markDirty(); return; }
-    // 模式切换：罚站式两段按钮，随时可切（切了重铺当前题，进度不丢）
-    for (const t of mnTabs) {
-      if (hit(t.rect, px, py)) { mnSetMode(t.mode); return; }
-    }
     if (mnDone) {
       if (hit(mnAgainBtn, px, py)) startMeaning(mnChapter);
       return;
+    }
+    // 模式切换：作答前可切（重铺当前题，进度不丢）；作答后锁定，
+    // 防止同一词换方向再答一次、重复记分。
+    for (const t of mnTabs) {
+      if (hit(t.rect, px, py)) {
+        if (mnPicked >= 0) { showToast('先点下一题，再换方向'); return; }
+        mnSetMode(t.mode); return;
+      }
     }
     if (mnSpeaker && hit(mnSpeaker, px, py)) { speakWord(mnQueue[mnIdx].en); return; }
     if (mnNextBtn && hit(mnNextBtn, px, py)) { mnNext(); return; }

@@ -10,7 +10,8 @@
 // {p:练习次数, c:答对次数, ws:{词键:1}, m:{玩法:{p,c}}, nw:{今日新答对的词:1},
 //  dur:学习秒数, lg:{drop:{n,s,b}, dot:{n,s,b}}（找字母/字母点点：局数/总分/当日最高）}。
 // 另记：known（累计答对过的词去重集合）、stats.activeDays（累计学习天数）、
-// stats.durationSec（累计学习秒数）、stats.dropGames / dotGames（字母玩法总局数）。
+// stats.durationSec（累计学习秒数）、stats.dropGames / dotGames（字母玩法总局数）、
+// mpWrong（辨音错词，独立于拼写错词本）。
 
 const adapter = require('../platform/adapter');
 
@@ -115,7 +116,8 @@ function blankBranch() {
       last: { drop: 0, dot: 0 }    // 上一局得分，结算页显示「比上次 ±N」
     },
     days: {}, streak: { last: '', days: 0 }, known: {},
-    stars: {}                 // 单元最佳星级：'g3|u1' → 1..3（0/缺失 = 还没评过）
+    stars: {},                // 单元最佳星级：'g3|u1' → 1..3（0/缺失 = 还没评过）
+    mpWrong: {}               // 辨音错词（独立于拼写错词本）：key → {en, cn, grade, n, day}
   };
 }
 
@@ -190,6 +192,21 @@ function normalizeBranch(obj) {
       };
     });
   }
+  // 辨音错词：与 wrong 分开存，读盘同样要洗出来，否则冷启动一次就全丢
+  const mpWrong = {};
+  if (obj.mpWrong && typeof obj.mpWrong === 'object') {
+    Object.keys(obj.mpWrong).forEach((k) => {
+      const w = obj.mpWrong[k];
+      if (!w || typeof w !== 'object' || !w.en) return;
+      mpWrong[k] = {
+        en: String(w.en).toLowerCase(),
+        cn: String(w.cn || w.en || ''),
+        grade: String(w.grade || ''),
+        n: Math.max(1, Number(w.n) || 1),
+        day: /^\d{4}-\d{2}-\d{2}$/.test(w.day) ? w.day : dayKey()
+      };
+    });
+  }
   const statObj = obj.stats || {};
   const activeDays = (statObj.activeDays != null)
     ? (Number(statObj.activeDays) || 0)
@@ -219,7 +236,8 @@ function normalizeBranch(obj) {
     days: days,
     streak: { last: String(st.last || ''), days: Number(st.days) || 0 },
     known: known,
-    stars: stars
+    stars: stars,
+    mpWrong: mpWrong
   };
 }
 

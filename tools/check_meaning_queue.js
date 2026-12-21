@@ -114,6 +114,35 @@ GRADES.forEach((gid) => {
   });
 });
 
+// P0 回归：作答后切方向不得重铺当前题、不得把同一个词再记一次分
+dbg.setTextbook('joinin');
+dbg.enterMeaning('all', 'g3');
+frames(2);
+let s = dbg.meaningState();
+ok(s.state === 'meaning', '回归用例进页失败：' + s.state);
+if (s.state === 'meaning') {
+  if (s.mode !== 'read') { dbg.meaningSetMode('read'); frames(1); s = dbg.meaningState(); }
+  const rightIdx = s.choices.indexOf(s.rightText);
+  ok(rightIdx >= 0, '回归用例没有正确答案');
+  dbg.meaningPick(rightIdx);
+  frames(1);
+  const picked = dbg.meaningState();
+  ok(picked.picked >= 0 && picked.ok === 1, '回归用例作答没记上');
+  dbg.meaningSetMode('cnen');
+  frames(1);
+  const locked = dbg.meaningState();
+  ok(locked.mode === 'read', '作答后切方向仍生效');
+  ok(locked.idx === picked.idx && locked.word === picked.word, '作答后切方向重铺了当前题');
+  ok(locked.picked === picked.picked && locked.ok === picked.ok && locked.ng === picked.ng, '作答后切方向重复计分');
+  dbg.meaningNext();
+  frames(1);
+  dbg.meaningSetMode('cnen');
+  frames(1);
+  const next = dbg.meaningState();
+  ok(next.mode === 'cnen', '下一题后切方向失败');
+  ok(next.ok === picked.ok && next.ng === picked.ng, '切方向额外改动了计数');
+}
+
 if (fails.length) {
   fails.slice(0, 20).forEach((f) => console.error('FAIL:', f));
   console.error('MEANING_FAIL', fails.length);

@@ -94,6 +94,29 @@ test('存档里两套书各占一个分支', () => {
   assert.ok(Object.keys(raw.tbs.joinin.wrong).every((k) => k.charAt(0) === 'g'), '外研分支里不应有 p* 册的键');
 });
 
+test('辨音错词冷启动仍在，且两套教材互不串词', () => {
+  delete store[STORE_KEY];
+  const p = fresh();
+  p.recordMinPair('g3', 'ship', '船', false);
+  p.recordMinPair('g3', 'ship', '船', false);
+  p.recordMinPair('g3', 'sheep', '羊', true);
+  assert.strictEqual(p.getMpWrongWords().length, 1, '辨音答错应只记一个错词');
+  assert.strictEqual(p.getMpWrongWords()[0].n, 2, '同一辨音错词应累计两次');
+  p.setTextbook('pep');
+  assert.strictEqual(p.getMpWrongWords().length, 0, '人教侧不应继承外研的辨音错词');
+  p.recordMinPair('p3', 'ship', '船', false);
+  p.flush();
+
+  const p2 = fresh();   // 模拟冷启动：重新加载模块，只读同一份 Storage
+  assert.strictEqual(p2.getMpWrongWords().length, 1, '冷启动后外研辨音错词应保持 1 个');
+  assert.strictEqual(p2.getMpWrongWords()[0].en, 'ship', '冷启动后错词英文不对');
+  assert.strictEqual(p2.getMpWrongWords()[0].n, 2, '冷启动后错误次数应保留');
+  p2.setTextbook('pep');
+  assert.strictEqual(p2.getMpWrongWords().length, 1, '冷启动后人教辨音错词应保持 1 个');
+  const raw = JSON.parse(store[STORE_KEY]);
+  assert.ok(raw.tbs.joinin.mpWrong && raw.tbs.pep.mpWrong, '两套教材分支都要有 mpWrong 字段');
+});
+
 test('老存档（单份、无 tbs）整体归默认教材，另一套干净', () => {
   store[STORE_KEY] = JSON.stringify({
     wrong: { 'g3:cat': { en: 'cat', cn: '猫', grade: 'g3', n: 2, step: 0, due: '2026-12-20' } },
