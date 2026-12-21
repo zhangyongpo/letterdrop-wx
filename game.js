@@ -349,6 +349,20 @@ function sentIndex() {
           bookIdx: bookIdx, chapIdx: meta.chapIdx, wordIdx: meta.wordIdx, from: meta.from
         });
       });
+      // 词条本身也要能查到这句：带连字符/空格的词（T-shirt、ping-pong、two o'clock、
+      // try sth on、Hong Kong-Zhuhai-Macao Bridge）分词后不是完整 token，只按句子切词建索引
+      // 会让「例句 N」显示 0、点不开，明明有例句却查不到。这里补一条以词条为键的记录。
+      const headKey = String(head || '').toLowerCase().trim();
+      if (headKey && !seen.has(headKey)) {
+        let arr = idx.get(headKey);
+        if (!arr) { arr = []; idx.set(headKey, arr); }
+        if (!arr.some((o) => o.bookId === bookId && o.sent === sent)) {
+          arr.push({
+            bookId: bookId, tb: tb, head: head, sent: sent,
+            bookIdx: bookIdx, chapIdx: meta.chapIdx, wordIdx: meta.wordIdx, from: meta.from
+          });
+        }
+      }
     });
   });
 
@@ -600,7 +614,7 @@ function surface(level) {
 // ---- 游戏状态 ----
 // state: 'nav' | 'playing' | 'dotMode' | 'gameover' | 'confirmExit'
 //         | 'grade' | 'loading' | 'loadFail' | 'chapter' | 'spellMode'
-//         | 'spellConfig' | 'spell' | 'wordList' | 'match' | 'link' | 'dictation'
+//         | 'spellConfig' | 'spell' | 'wordList' | 'match' | 'link' | 'dictation' | 'meaning'
 //         | 'dotConfig' | 'progress' | 'settings' | 'minpair'
 //   progress    —— 错词本 + 学习统计（错词复习 / 清除记录）
 //   settings    —— 家长设置（音量 / 语速 / 拼读节奏 / 护眼 / 恢复默认）
@@ -614,7 +628,8 @@ function surface(level) {
 //   loading     —— 年级发音分包下载中（进度条）
 //   loadFail    —— 分包下载失败（可重试 / 仍要进入，发音回退逐字母拼读）
 //   chapter     —— 拼单词：二级菜单（具体章节 + 全部章节）
-//   spellMode   —— 练习模式选择（单词拼写 / 全部单词 / 对对碰 / 字母连连 / 单词听写）
+//   spellMode   —— 练习模式选择（单词拼写 / 整体认读 / 单词选义 / 全部单词 / 对对碰 / 字母连连 / 听写 / 错词本 / 闪卡）
+//   meaning     —— 单词选义：英→中四选一（看词选义 / 听音选义两种模式，10 题一轮）
 //   spellConfig —— 单词拼写的二级配置页（练习方式：听音拼单词 / 中文转单词；干扰强度：无 / 一倍 / 两倍）
 //   spell       —— 拼单词：拼写练习（含答对后的弹框）
 //   link        —— 字母连连：字母网格拖动连线找单词（含答对弹框与完成态）
@@ -1455,11 +1470,29 @@ function startSpellChapter(chapterId) {
   // 进入时默认播放一遍。
   // 延迟约 350ms：刚从菜单切换过来，立即 play 在微信小游戏里偶尔会被静默丢弃，
   // 延迟可避开页面切换瞬间的渲染抢占，确保首个单词一定能出声。
-  setTimeout(() => { if (state === 'spell' && !appHidden) speakWord(spellWord); }, 350);
+  // 走 scheduleSpellSpeak：只保留最后一个待播，快速切词不会叠加成连读。
+  scheduleSpellSpeak(350);
 }
 
-// ============ 一轮拼完的结算（settle）============
-// 星级只看「一次答对率」，干扰档位给一点加成：无干扰 0 / 一倍 +0.06 / 两倍 +0.12。
+// 拼写页的「延迟自动朗读」统一入口。
+// 为什么要收口：延迟 350ms 是为了避开页面切换瞬间的渲染抢占，但以前每次都直接
+// setTimeout，快速连点「下一个」会排下好几个待播回调，350ms 后同一词被念两三遍；
+// 离开拼写页时这些回调也不会撤销（update() 里统一 cancel）。
+// 这里只保留最后一个，并且回调里再校验一次「还是这个词」。
+let spellSpeakTimer = null;
+function scheduleSpellSpeak(delay) {
+  cancelSpellSpeak();
+  const word = spellWord;
+  spellSpeakTimer = setTimeout(() => {
+    spellSpeakTimer = null;
+    if (state === 'spell' && !appHidden && word === spellWord) speakWord(spellWord);
+  }, delay);
+}
+function cancelSpellSpeak() {
+  if (spellSpeakTimer) { clearTimeout(spellSpeakTimer); spellSpeakTimer = null; }
+}
+
+// ============ 一轮拼完的结算（settle）============// 星级只看「一次答对率」，干扰档位给一点加成：无干扰 0 / 一倍 +0.06 / 两倍 +0.12。
 // 好处是「全对必得三星」不会让人怀疑自己，同时敢开干扰的人更容易拿三星（0.83 就够）。
 const STAR_BONUS = [0, 0.06, 0.12];
 function calcStars(first, total, level) {
@@ -1641,7 +1674,7 @@ function nextSpellWord() {
   loadSpellWord(spellIndex);
   // 切到下一个单词后自动播放一遍，
   // 延迟 ~350ms 避开弹框消失/页面切换瞬间的渲染抢占，确保一定能出声。
-  setTimeout(() => { if (state === 'spell' && !appHidden) speakWord(spellWord); }, 350);
+  scheduleSpellSpeak(350);
 }
 
 // 判定当前输入：拼对 / 占满但错位 / 还没满
@@ -1819,11 +1852,16 @@ function startSightSpell(chapterId) {
   spellFirstTry = 0;
   loadSpellWord(0);
   state = 'spell';
-  setTimeout(() => { if (state === 'spell' && !appHidden) speakWord(spellWord); }, 350);
+  scheduleSpellSpeak(350);
 }
 
 // ---- 更新 ----
 function update(dt) {
+  // 自动朗读的延迟回调只属于「拼写页」：一旦离开就作废，
+  // 否则快速切页/切词会堆下多个 350ms 定时器，回到拼写页时同一词被念两三遍。
+  if (spellSpeakTimer && state !== 'spell') cancelSpellSpeak();
+  // 同一道理：辨音页「等分包就绪再播」的定时器也只属于 minpair
+  if (mpSpeakTimer && state !== 'minpair') cancelMpSpeak();
   if (state === 'dotMode') { updateDot(dt); return; }
   if (state !== 'playing' || !groupActive) return;
   const speed = speedForLevel(groupLevel);
@@ -3439,7 +3477,7 @@ function drawWxPromo() {
   roundRectPath(ctx, cx, cy, cw, ch, 18);
   ctx.fill();
   ctx.lineWidth = 1.4;
-  ctx.strokeStyle = tone('rgba(255,122,24,0.35)');
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
   roundRectPath(ctx, cx, cy, cw, ch, 18);
   ctx.stroke();
 
@@ -3750,6 +3788,7 @@ function enterMode(mode, chapterId) {
   if (mode === 'match') { startMatch(cid); return; }
   if (mode === 'link') { startLink(cid); return; }
   if (mode === 'dict') { startDictation(cid); return; }
+  if (mode === 'meaning') { startMeaning(cid); return; }
   if (mode === 'progress') { enterProgress(); return; }
   if (mode === 'flash') { startFlash(); return; }
   if (mode === 'sight') {
@@ -3783,12 +3822,14 @@ function drawSpellMode() {
   ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.fillText('选择练习模式', W / 2, TITLE_Y);
 
-  // 模式卡片：前 4 张全宽一条一条排（主流程），后 4 张两两成排（半宽小卡，省高度）
+  // 模式卡片：前 3 张全宽一条一条排（主流程：拼写 / 整体认读 / 选义），
+  // 其余 6 张两两成排（半宽小卡）。3 + 3×2 正好铺满，总高与旧的 4 + 2×2 基本一致。
   const cardW = Math.min(360, W - 80);
   // 网页版不下放「字母连连」（字母级玩法），微信版照旧
   const modes = [
     { mode: 'spell', title: '单词拼写', sub: '听音 / 看中文，拼出单词' },
     { mode: 'sight', title: '拼写 · 整体认读', sub: '不是一个个字母，而是一段一段拼' },
+    { mode: 'meaning', title: '单词选义', sub: '看词 / 听音，选出中文意思' },
     { mode: 'dict', title: '单词听写', sub: '按节奏听发音，写单词' },
     { mode: 'words', title: '全部单词', sub: '浏览本单元所有单词' },
     { mode: 'match', title: '单词对对碰', sub: '英中配对消除' },
@@ -3801,14 +3842,16 @@ function drawSpellMode() {
   const gap = 9;         // 全宽卡之间
   const colGap = 12;     // 半宽卡左右间距
   const rowGap = 11;     // 半宽卡上下间距
-  const nFull = 4;
+  const nFull = 3;
   const tileW = (cardW - colGap) / 2;
+  const rowsHalf = Math.ceil((modes.length - nFull) / 2);
   // 全宽卡高 h、半宽卡高 1.08h；按可用高度反解 h，小屏也不溢出。
-  // 上限从 92 收到 84：八张卡的分量明显变轻，多出来的高度交给下面的 startY 居中。
+  // 上限收到 84：九张卡的分量更轻，多出来的高度交给下面的 startY 居中。
   const avail = H - topY - bottomPad;
-  const cardH = Math.max(48, Math.min(84, (avail - gap * 4.4 - rowGap) / (nFull + 2 * 1.08)));
+  const fixedGap = gap * (nFull - 1) + gap * 0.4 + rowGap * (rowsHalf - 1);
+  const cardH = Math.max(48, Math.min(84, (avail - fixedGap) / (nFull + rowsHalf * 1.08)));
   const tileH = cardH * 1.08;
-  const stackH = nFull * cardH + gap * 4.4 + 2 * tileH + rowGap;
+  const stackH = nFull * cardH + fixedGap + rowsHalf * tileH;
   const startY = topY + Math.max(0, Math.floor((avail - stackH) * 0.15));
 
   spellModeCards = [];
@@ -3842,6 +3885,8 @@ let mpGrade = 'g3';              // 当前辨音册次
 let mpQueue = [];                // 本轮题目 [{a,b,cnA,cnB,diff,vowel,answer}]
 let mpIdx = 0;                   // 当前题号
 let mpAnswer = null;             // 当前题的正确答案词
+let mpAnswerGrade = '';          // 当前答案词所属册（题池跨册，播放要用它自己的音频）
+let mpSpeakTimer = null;         // 等分包就绪再播的定时器（换题/退出即作废）
 let mpPicked = '';               // 本已选的词（'' 未选）
 let mpRight = false;             // 本是否答对
 let mpChoiceRects = [];          // 两个候选按钮命中区 [{rect, word}]
@@ -3858,20 +3903,67 @@ function shuffleMP(arr) {
   return a;
 }
 
+// 一轮 10 题里，本册相关的题至少占多少（其余用上 1/上 2 册的复习词补满）
+// 8 : 2 —— 复习只是调剂，别让六年级整轮都在做四年级词
+const MP_OWN_QUOTA = 8;
+const MP_ROUND = 10;
+
+// 一次取 n 题：从 pool 里随机抽，抽过的词记下来，避免同一轮里同一个词反复出现
+function mpTake(pool, n, used) {
+  const bag = shuffleMP(pool);
+  const out = [];
+  for (let i = 0; i < bag.length && out.length < n; i++) {
+    const p = bag[i];
+    const ka = p.a + '|' + p.b, kb = p.b + '|' + p.a;
+    if (used.has(ka) || used.has(kb)) continue;
+    used.add(ka);
+    out.push(p);
+  }
+  return out;
+}
+
 function enterMinPair(gid) {
   mpGrade = BOOKS[gid] ? gid : 'g3';
   const data = MIN_PAIRS[mpGrade];
-  const pairs = data ? data.pairs : [];
-  // 教学价值最高的元音对立优先，且只用 easy（音素<=3）入门；不足再补其它难度
-  let pool = pairs.filter((p) => p.level === 'easy' && p.vowel);
-  if (pool.length < 6) pool = pairs.filter((p) => p.level === 'easy');
-  if (pool.length < 6) pool = pairs.slice();
-  mpQueue = shuffleMP(pool).slice(0, 10).map((p) => {
+  if (!data || !(data.pairs || []).length) {
+    // 理论上 12 册都已生成；真遇到没数据的册次，宁可提示也不要给一张空白题页
+    mpQueue = [];
+    state = 'minpair';
+    showToast('这一册的辨音题还在准备，先换别的册试试');
+    markDirty();
+    return;
+  }
+  const pairs = data.pairs;
+  // 分三档：本册 easy → 本册其它 → 其它册（复习）。每档内部仍是「元音对立优先」。
+  const ownEasy = pairs.filter((p) => p.own && p.level === 'easy');
+  const ownAll = pairs.filter((p) => p.own);
+  const restEasy = pairs.filter((p) => !p.own && p.level === 'easy');
+  const rest = pairs.filter((p) => !p.own);
+  const used = new Set();
+  let picked = mpTake(ownEasy, MP_OWN_QUOTA, used);
+  if (picked.length < MP_OWN_QUOTA) picked = picked.concat(mpTake(ownAll, MP_OWN_QUOTA - picked.length, used));
+  if (picked.length < MP_OWN_QUOTA) picked = picked.concat(mpTake(restEasy, MP_OWN_QUOTA - picked.length, used));
+  if (picked.length < MP_OWN_QUOTA) picked = picked.concat(mpTake(rest, MP_OWN_QUOTA - picked.length, used));
+  if (picked.length < MP_ROUND) picked = picked.concat(mpTake(restEasy, MP_ROUND - picked.length, used));
+  if (picked.length < MP_ROUND) picked = picked.concat(mpTake(rest, MP_ROUND - picked.length, used));
+  // 只剩「题池本身凑不满一轮」时才允许重题（用同一个 used，绝不提前放行重复）
+  if (picked.length < MP_ROUND) picked = picked.concat(mpTake(pairs, MP_ROUND - picked.length, used));
+  if (picked.length < MP_ROUND) picked = picked.concat(mpTake(pairs, MP_ROUND - picked.length, new Set()));
+
+  // 题池跨册：先把用到的册次发音备好，否则跨册词只能逐字母拼读
+  (data.pool || [mpGrade]).forEach((g) => {
+    if (g === mpGrade || isGradeReady(g) || !needGradeDownload(g)) return;
+    loadGradeAudio(g, () => {}, () => {}, () => {});
+  });
+
+  mpQueue = shuffleMP(picked).map((p) => {
     const flip = Math.random() < 0.5;   // 随机决定 a/b 谁当答案，避免位置固定
     return {
       a: p.a, b: p.b, cnA: p.cnA, cnB: p.cnB,
-      diff: p.diff, vowel: p.vowel,
+      diff: p.diff, vowel: p.vowel, own: p.own,
+      // 答案落在哪一边，就记那边的册次：跨册题必须用词自己那册的发音
       answer: flip ? p.b : p.a,
+      answerGrade: flip ? (p.gradeB || mpGrade) : (p.gradeA || mpGrade),
       cnAnswer: flip ? p.cnB : p.cnA
     };
   });
@@ -3886,8 +3978,33 @@ function mpDeal() {
   const q = mpQueue[mpIdx];
   if (!q) return;
   mpAnswer = q.answer;
+  mpAnswerGrade = q.answerGrade || mpGrade;
+  // 跨册题：答案词所在册还没下好时，先别用字母拼读糊弄过去（这是听音题，念字母等于给错音），
+  // 提示一句并等分包就绪后自动再播（最多等 8 秒，够一次分包下载）。
+  if (mpAnswerGrade !== mpGrade && !isGradeReady(mpAnswerGrade) && needGradeDownload(mpAnswerGrade)) {
+    showToast('正在准备这一册的发音…');
+    mpSpeakWithRetry(mpAnswer, mpAnswerGrade, 10);
+    return;
+  }
   // 进题播一次即可：speakWord 内部已有 onCanplay 兜底处理首帧静默
-  speakWord(mpAnswer, mpGrade);
+  speakWord(mpAnswer, mpAnswerGrade);
+}
+
+// 等分包就绪再播：每 800ms 复查一次，换题/离开页面立刻作废
+function mpSpeakWithRetry(word, grade, tries) {
+  cancelMpSpeak();
+  mpSpeakTimer = setTimeout(() => {
+    mpSpeakTimer = null;
+    if (state !== 'minpair' || appHidden || word !== mpAnswer) return;
+    if (isGradeReady(grade) || !needGradeDownload(grade) || tries <= 0) {
+      speakWord(word, grade);
+      return;
+    }
+    mpSpeakWithRetry(word, grade, tries - 1);
+  }, 800);
+}
+function cancelMpSpeak() {
+  if (mpSpeakTimer) { clearTimeout(mpSpeakTimer); mpSpeakTimer = null; }
 }
 
 function mpPick(word) {
@@ -3903,6 +4020,7 @@ function mpPick(word) {
 }
 
 function mpNext() {
+  cancelMpSpeak();                 // 换题：上一题「等分包再播」的定时器作废，避免串音
   if (mpIdx + 1 >= mpQueue.length) {
     mpQueue = shuffleMP(mpQueue); // 一轮做完，洗牌再来一组
     mpIdx = 0;
@@ -3931,7 +4049,16 @@ function drawMinPair() {
   ctx.fillText(gradeTitle + ' · 选出你听到的单词', W / 2, SUB_Y);
 
   const q = mpQueue[mpIdx];
-  if (!q) return;
+  if (!q) {
+    // 空态兜底：不该出现，但不能让孩子盯着一张只有标题的空白页
+    ctx.fillStyle = tone(inkSub('#a06a33'));
+    ctx.font = TYPE_T2 + 'px sans-serif';
+    ctx.fillText('这一册暂时没有辨音题', W / 2, H * 0.42);
+    ctx.fillStyle = tone(inkSubSoft('#b99274'));
+    ctx.font = TYPE_T3 + 'px sans-serif';
+    ctx.fillText('回首页换一册再试', W / 2, H * 0.42 + 30);
+    return;
+  }
 
   // 进度点
   const dotY = META_Y + 6;
@@ -4031,6 +4158,316 @@ function drawMinPair() {
     ctx.fillText(mpIdx + 1 >= mpQueue.length ? '换一组' : '下一题', W / 2, btnY + btnH / 2);
   } else {
     mpNextBtn = null;
+  }
+}
+
+// ============ 单词选义（meaning）============
+// 英 → 中四选一，补上「认词义」这一环（拼写/听写练的是中→英，对对碰是配对，闪卡是自评）。
+// 两种模式：看词选义（看英文单词选中文意思）/ 听音选义（只听发音选中文意思）。
+// 题源与干扰项都取自当前单元词表，和拼写 / 对对碰同源，不会冒超纲词。
+const MN_ROUND = 10;                // 一轮最多 10 题（单元词更少时按词数）
+const MN_MAX_CHOICES = 4;           // 四选一；单元词太少时自动降到 3 选 / 2 选
+let mnChapter = '';                 // 当前单元 id
+let mnPool = [];                    // 本单元可用词（en + cn，中文去重）
+let mnQueue = [];                   // 本轮题目
+let mnIdx = 0;
+let mnMode = 'read';                // 'read' = 看词选义 / 'listen' = 听音选义
+let mnChoices = [];                 // 本题候选 [{cn, right}]
+let mnPicked = -1;                  // 已选下标（-1 = 未答）
+let mnRight = false;
+let mnOk = 0, mnNg = 0;
+let mnDone = false;
+let mnBackBtn = null, mnNextBtn = null, mnSpeaker = null, mnAgainBtn = null;
+let mnTabs = [];
+let mnChoiceRects = [];
+
+// 取本单元可出题的词：与 getChapterWordsPlain 同源（跳过短语与重复词），
+// 再按中文释义去重——两个词一个意思（如 hi / hello 都叫「你好」）会让题目出现两个正确答案。
+function mnPoolOf(chapterId) {
+  const all = getChapterWordsPlain(chapterId);
+  const seen = new Set();
+  const out = [];
+  all.forEach((w) => {
+    const cn = (w.cn || '').trim();
+    if (!w.en || !cn) return;
+    const k = cn.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ en: w.en, cn: cn });
+  });
+  return out;
+}
+
+function startMeaning(chapterId) {
+  const cid = chapterId || spellChapterId;
+  const pool = mnPoolOf(cid);
+  if (pool.length < 2) {
+    showToast('这个单元的词太少，换个单元试试');
+    state = 'spellMode';
+    return;
+  }
+  // 曾在分包下载失败时选「仍要进入」的，这里静默补下载，保证「听音选义 / 答后朗读」有真发音
+  if (!isGradeReady(currentGradeId)) loadGradeAudio(currentGradeId);
+  mnChapter = cid;
+  mnPool = pool;
+  const rounds = Math.min(MN_ROUND, pool.length);
+  mnQueue = shuffleMP(pool).slice(0, rounds);
+  mnIdx = 0;
+  mnOk = 0;
+  mnNg = 0;
+  mnDone = false;
+  state = 'meaning';
+  mnDeal();
+}
+
+// 出当前题：正确答案 + 3 个同单元干扰项，打乱后铺开
+function mnDeal() {
+  mnPicked = -1;
+  mnRight = false;
+  mnNextBtn = null;
+  const w = mnQueue[mnIdx];
+  if (!w) { mnChoices = []; return; }
+  const others = mnPool.filter((p) => p.en !== w.en && p.cn !== w.cn);
+  const picked = shuffleMP(others).slice(0, Math.min(MN_MAX_CHOICES - 1, others.length));
+  const items = picked.map((p) => ({ cn: p.cn, right: false }));
+  items.push({ cn: w.cn, right: true });
+  mnChoices = shuffleMP(items);
+  // 听音选义：进题就念一次（这是唯一线索），看词选义不念，答完再念
+  if (mnMode === 'listen') speakWord(w.en);
+  markDirty();
+}
+
+function mnPick(i) {
+  if (mnPicked >= 0) return;                  // 已答，等下一题
+  const w = mnQueue[mnIdx];
+  if (!w || !mnChoices[i]) return;
+  mnPicked = i;
+  mnRight = !!mnChoices[i].right;
+  if (mnRight) mnOk += 1; else mnNg += 1;
+  // 与对对碰 / 听写同一口径：答对推进错词复习、答错进错词本（选义答错说明还不认得这个词）
+  if (mnRight) progress.recordCorrect(currentGradeId, w.en, w.cn, 'meaning');
+  else progress.recordWrong(currentGradeId, w.en, w.cn, 'meaning');
+  speakWord(w.en);                            // 答完念一遍，把字形/字音/字义连起来
+  markDirty();
+}
+
+function mnNext() {
+  if (!mnQueue.length) return;
+  if (mnIdx + 1 >= mnQueue.length) { mnDone = true; markDirty(); return; }
+  mnIdx += 1;
+  mnDeal();
+}
+
+function mnSetMode(mode) {
+  if (mnMode === mode) return;
+  mnMode = mode;
+  mnDeal();                                   // 换模式重新铺当前题（听音模式会自动念一次）
+}
+
+function drawMeaning() {
+  ctx.fillStyle = tone(bgGrad);
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  mnBackBtn = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
+  drawBackButton(mnBackBtn);
+
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
+  ctx.font = '' + TYPE_T1 + 'px sans-serif';
+  ctx.fillText('单词选义', W / 2, TITLE_Y);
+
+  const ch = SPELL_CHAPTERS.find((c) => c.id === mnChapter);
+  const chName = mnChapter === 'all' ? '全部单元' : (ch ? chapterLabelEn(ch) : '');
+  ctx.fillStyle = tone(inkSub('#a06a33'));
+  ctx.font = TYPE_T2 + 'px sans-serif';
+  ctx.fillText(chName + ' · 选出正确的中文意思', W / 2, SUB_Y);
+
+  // ---- 两种模式的分段切换（看词 / 听音）
+  const tabW = 104, tabH = 34, tabGap = 10;
+  const tabY = SUB_Y + 16;
+  const tabX0 = W / 2 - (tabW * 2 + tabGap) / 2;
+  mnTabs = [];
+  [{ mode: 'read', label: '看词选义' }, { mode: 'listen', label: '听音选义' }].forEach((t, i) => {
+    const rect = { x: tabX0 + i * (tabW + tabGap), y: tabY, w: tabW, h: tabH };
+    const on = mnMode === t.mode;
+    ctx.fillStyle = tone(on ? inkKey('#ff7a18') : surface(0.95));
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+    ctx.fill();
+    ctx.fillStyle = tone(on ? inkKeyText('#ffffff') : inkSub('#8a5a2b'));
+    ctx.font = '15px sans-serif';
+    ctx.fillText(t.label, rect.x + rect.w / 2, rect.y + rect.h / 2);
+    mnTabs.push({ mode: t.mode, rect: rect });
+  });
+
+  // ---- 结算页
+  if (mnDone) {
+    const n = mnQueue.length;
+    ctx.fillStyle = tone(inkSub('#8a5a2b'));
+    ctx.font = '17px sans-serif';
+    ctx.fillText('这一轮 ' + n + ' 题', W / 2, H * 0.26);
+
+    ctx.fillStyle = tone(inkText('#2e7d32'));
+    ctx.font = '46px sans-serif';
+    ctx.fillText(String(mnOk), W / 2 - W * 0.18, H * 0.38);
+    ctx.fillStyle = tone(inkText('#c85a0c'));
+    ctx.fillText(String(mnNg), W / 2 + W * 0.18, H * 0.38);
+    ctx.fillStyle = tone(inkSub('#8a5a2b'));
+    ctx.font = '15px sans-serif';
+    ctx.fillText('答对', W / 2 - W * 0.18, H * 0.38 + 40);
+    ctx.fillText('答错', W / 2 + W * 0.18, H * 0.38 + 40);
+
+    ctx.font = '15px sans-serif';
+    ctx.fillStyle = tone(inkSub('#8a5a2b'));
+    ctx.fillText(n ? ('正确率 ' + Math.round((mnOk / n) * 100) + '%') : '', W / 2, H * 0.56);
+
+    mnAgainBtn = { x: W / 2 - 90, y: H * 0.64, w: 180, h: 56 };
+    ctx.fillStyle = tone(inkKey('#ff7a18'));
+    roundRectPath(ctx, mnAgainBtn.x, mnAgainBtn.y, mnAgainBtn.w, mnAgainBtn.h, CARD_R_LG);
+    ctx.fill();
+    ctx.fillStyle = tone(inkKeyText('#ffffff'));
+    ctx.font = '24px sans-serif';
+    ctx.fillText('再来一轮', mnAgainBtn.x + mnAgainBtn.w / 2, mnAgainBtn.y + mnAgainBtn.h / 2);
+    return;
+  }
+
+  const w = mnQueue[mnIdx];
+  if (!w) {
+    // 空态兜底：不该出现，但别让孩子盯着一张只有标题的空白页
+    ctx.fillStyle = tone(inkSub('#a06a33'));
+    ctx.font = TYPE_T2 + 'px sans-serif';
+    ctx.fillText('这个单元暂时没题', W / 2, H * 0.42);
+    ctx.fillStyle = tone(inkSubSoft('#b99274'));
+    ctx.font = TYPE_T3 + 'px sans-serif';
+    ctx.fillText('回上一页换个单元再试', W / 2, H * 0.42 + 30);
+    return;
+  }
+
+  // ---- 进度点（与听音辨音同一套读法：已做墨 / 当前中墨 / 未做淡墨）
+  const dotY = tabY + tabH + 20;
+  const total = mnQueue.length;
+  const dw = Math.min(11, (W - 60) / total - 3);
+  const gapD = dw + 4;
+  const startX = W / 2 - (total * gapD - 4) / 2;
+  for (let i = 0; i < total; i++) {
+    ctx.beginPath();
+    ctx.fillStyle = tone(settings.ink()
+      ? (i < mnIdx ? '#000000' : (i === mnIdx ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.18)'))
+      : (i < mnIdx ? '#2e7d32' : (i === mnIdx ? '#ff7a18' : 'rgba(160,90,51,0.25)')));
+    ctx.arc(startX + i * gapD + dw / 2, dotY, dw / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = tone(inkSubSoft('#a06a33'));
+  ctx.font = TYPE_T3 + 'px sans-serif';
+  ctx.fillText('第 ' + (mnIdx + 1) + ' / ' + total + ' 题', W / 2, dotY + 20);
+
+  const cardW = Math.min(360, W - 40);
+  const leftX = W / 2 - cardW / 2;
+
+  // 整块（题干卡 + 候选 + 反馈/下一页留白）在进度行以下垂直居中：
+  // 选项高度固定，答完不跳动；小屏也不会挤到底部安全区。
+  const optH = 56, optGap = 10, tailH = 64;
+  const areaTop = dotY + 36;
+  const areaBottom = CONTENT_BOTTOM - 8;
+  const groupH = 108 + 16 + mnChoices.length * optH + (mnChoices.length - 1) * optGap + tailH;
+  const gTop = areaTop + Math.max(0, (areaBottom - areaTop - groupH) / 2);
+
+  // ---- 题干卡：看词模式显示单词，听音模式只给喇叭
+  const qCard = { x: leftX, y: gTop, w: cardW, h: 108 };
+  ctx.fillStyle = tone(surface(0.95));
+  roundRectPath(ctx, qCard.x, qCard.y, qCard.w, qCard.h, 22);
+  ctx.fill();
+
+  if (mnMode === 'listen') {
+    mnSpeaker = { x: W / 2 - 36, y: qCard.y + qCard.h / 2 - 36, w: 72, h: 72 };
+    drawSpeaker(mnSpeaker);
+    // 答完后把单词亮出来，否则孩子永远不知道刚才听的是哪个词
+    if (mnPicked >= 0) {
+      ctx.fillStyle = tone(inkText('#5a2d00'));
+      ctx.font = '20px ' + (SPELL_FONT || 'sans-serif');
+      ctx.fillText(w.en, W / 2, qCard.y + qCard.h - 16);
+    }
+  } else {
+    mnSpeaker = null;
+    let fz = 38;
+    const maxW = qCard.w - 44;
+    ctx.font = fz + 'px ' + (SPELL_FONT || 'sans-serif');
+    while (fz > 20 && ctx.measureText(w.en).width > maxW) {
+      fz -= 1;
+      ctx.font = fz + 'px ' + (SPELL_FONT || 'sans-serif');
+    }
+    ctx.fillStyle = tone(inkText('#5a2d00'));
+    ctx.fillText(w.en, W / 2, qCard.y + qCard.h / 2);
+  }
+
+  // ---- 四个候选（竖排整条，中文释义长也能读全）
+  const optY0 = qCard.y + qCard.h + 16;
+  mnChoiceRects = [];
+  mnChoices.forEach((c, i) => {
+    const rect = { x: leftX, y: optY0 + i * (optH + optGap), w: cardW, h: optH };
+    let bg = surface(0.95), bd = 'rgba(255,122,24,0.45)';
+    if (mnPicked >= 0) {
+      if (c.right) { bg = 'rgba(198,240,200,0.96)'; bd = '#2e7d32'; }
+      else if (i === mnPicked) { bg = 'rgba(255,205,205,0.96)'; bd = '#c0392b'; }
+    }
+    // 黑白模式：浅绿 / 浅粉和纸白几乎同色，改成「答对＝纸白＋墨框、答错＝中墨底」，再配 ✓ / ✗
+    if (settings.ink() && mnPicked >= 0) {
+      if (c.right) { bg = '#ffffff'; bd = '#000000'; }
+      else if (i === mnPicked) { bg = '#c2c2c2'; bd = '#000000'; }
+    }
+    ctx.fillStyle = tone(bg);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+    ctx.fill();
+    ctx.lineWidth = (mnPicked >= 0 && c.right) ? 3 : 2;
+    ctx.strokeStyle = tone(bd);
+    roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
+    ctx.stroke();
+
+    // 选项标号 + 释义：释义按可用宽度缩字号，避免长释义被裁掉
+    ctx.textAlign = 'left';
+    ctx.fillStyle = tone(inkSubSoft('#a06a33'));
+    ctx.font = '15px sans-serif';
+    ctx.fillText('ABCD'[i] + '', rect.x + 16, rect.y + rect.h / 2);
+    const textX = rect.x + 16 + 22;
+    const textW = rect.w - (textX - rect.x) - 18;
+    let fz = 19;
+    ctx.font = fz + 'px sans-serif';
+    while (fz > 13 && ctx.measureText(c.cn).width > textW) {
+      fz -= 1;
+      ctx.font = fz + 'px sans-serif';
+    }
+    ctx.fillStyle = tone(inkText('#3a2410'));
+    ctx.fillText(c.cn, textX, rect.y + rect.h / 2);
+    ctx.textAlign = 'center';
+    mnChoiceRects.push({ rect: rect, idx: i });
+  });
+
+  // ---- 答后反馈 + 下一题
+  const fbY = optY0 + mnChoices.length * (optH + optGap) + 12;
+  if (mnPicked >= 0) {
+    if (mnRight) {
+      ctx.fillStyle = tone(inkText('#2e7d32'));
+      ctx.font = '16px sans-serif';
+      ctx.fillText('✓ 答对了', W / 2, fbY);
+    } else {
+      ctx.fillStyle = tone(inkText('#c0392b'));
+      ctx.font = '16px sans-serif';
+      ctx.fillText('✗ 正确答案是「' + (mnChoices.find((c) => c.right) || {}).cn + '」', W / 2, fbY);
+    }
+    const btnW = 160, btnH = 44;
+    const btnY = Math.min(CONTENT_BOTTOM - btnH - 12, fbY + 20);
+    mnNextBtn = { x: W / 2 - btnW / 2, y: btnY, w: btnW, h: btnH };
+    ctx.fillStyle = tone(inkKey('#ff7a18'));
+    roundRectPath(ctx, mnNextBtn.x, mnNextBtn.y, mnNextBtn.w, mnNextBtn.h, CARD_R_LG);
+    ctx.fill();
+    ctx.fillStyle = tone(inkKeyText('#ffffff'));
+    ctx.font = CARD_TITLE_SM + 'px sans-serif';
+    ctx.fillText(mnIdx + 1 >= mnQueue.length ? '看结果' : '下一题', W / 2, btnY + btnH / 2);
+  } else {
+    mnNextBtn = null;
+    ctx.fillStyle = tone(inkSubSoft('#a06a33'));
+    ctx.font = TYPE_T3 + 'px sans-serif';
+    ctx.fillText(mnMode === 'listen' ? '点喇叭可再听一遍' : '选出这个单词的中文意思', W / 2, fbY + 6);
   }
 }
 
@@ -4235,7 +4672,7 @@ function drawToday() {
   ctx.fillText('单词 ' + td.practice + ' 次 · 字母 ' + td.letterGames + ' 局' +
     (otherDur > 0 ? ' · 其它 ' + fmtDurShort(otherDur) : ''), cardX + cardW2 - 18, c3y + 20);
 
-  // 今日练习分布：七种单词玩法 + 找字母 / 字母点点，共 9 格按 3 列 × 3 行铺开；
+  // 今日练习分布：八种单词玩法 + 找字母 / 字母点点，共 10 格（4 列 × 3 行，末排居中）；
   // 单词玩法显示次数与正确率，字母玩法显示局数与当日最高分；每格第三行是该模块当天用时
   //（格子太矮时退回两行，时长不显示，避免挤成一团）；未练也占位，方便对照
   const byMode = td.byMode || {};
@@ -4257,7 +4694,10 @@ function drawToday() {
       dur: fmtDurShort(durOf[kind] || 0)
     });
   });
-  const cols = 3;
+  // 今日练习分布：八种单词玩法 + 找字母 / 字母点点，共 10 格。
+  // 10 格用 3 列会剩一格落单，改成 4 列 × 3 行：8 个单词玩法正好两排，底排是两种字母玩法（居中）。
+  // 格数 ≤9 时仍走原来的 3 列，老布局不回退。
+  const cols = cells.length > 9 ? 4 : 3;
   const rowsM = Math.ceil(cells.length / cols);
   const gridPad = 14, gridGapX = 8, gridGapY = 8;
   const cellW = (cardW2 - gridPad * 2 - gridGapX * (cols - 1)) / cols;
@@ -4266,15 +4706,19 @@ function drawToday() {
   const showDur = cellH >= 42;      // 42 以下三行会挤，直接不显示时长行
   const gridTotalH = rowsM * cellH + gridGapY * (rowsM - 1);
   const gridTop = c3y + 34 + Math.max(0, Math.floor((availGridH - gridTotalH) / 2));
+  // 末排不满时整排居中，避免右边空一大块
+  const lastRowN = cells.length - (rowsM - 1) * cols;
+  const lastRowDx = lastRowN < cols ? ((cols - lastRowN) * (cellW + gridGapX)) / 2 : 0;
   if (todayLayout) {
     todayLayout.grid = {
       cols: cols, rows: rowsM, count: cells.length, showDur: showDur,
-      cellW: cellW, cellH: cellH, top: gridTop, gapX: gridGapX, gapY: gridGapY, pad: gridPad
+      cellW: cellW, cellH: cellH, top: gridTop, gapX: gridGapX, gapY: gridGapY, pad: gridPad,
+      lastRowDx: lastRowDx
     };
   }
   cells.forEach((cell, i) => {
     const col = i % cols, row = Math.floor(i / cols);
-    const x = cardX + gridPad + col * (cellW + gridGapX);
+    const x = cardX + gridPad + col * (cellW + gridGapX) + (row === rowsM - 1 ? lastRowDx : 0);
     const y = gridTop + row * (cellH + gridGapY);
     // 黑白下「练过 / 没练」的两种浅橙底都落在 210 上下、跟卡片底分不开，
     // 改成「练过＝纸白＋淡墨框，没练＝更暗一档＋无框」；名字与数值按墨 / 次字分档
@@ -4375,7 +4819,7 @@ function startReviewWrong(from) {
   loadSpellWord(0);
   state = 'spell';
   if (spellMode === 'listen') {
-    setTimeout(() => { if (state === 'spell' && !appHidden) speakWord(spellWord); }, 350);
+    scheduleSpellSpeak(350);
   }
 }
 
@@ -6966,6 +7410,7 @@ function draw() {
   else if (state === 'match') drawMatch();
   else if (state === 'link') drawLink();
   else if (state === 'dictation') drawDictation();
+  else if (state === 'meaning') drawMeaning();
   else if (state === 'progress') drawProgress();
   else if (state === 'today') drawToday();
   else if (state === 'settings') drawSettings();
@@ -7462,7 +7907,7 @@ function learnModeOf() {
   if (state === 'spell') return spellFromReview ? 'review' : 'spell';
   if (state === 'wordList') return 'other';        // 浏览词表也算学习，归「其它」
   if (state === 'match' || state === 'link' || state === 'dictation' ||
-    state === 'flash' || state === 'minpair') return state;
+    state === 'flash' || state === 'minpair' || state === 'meaning') return state;
   return '';
 }
 function learnActive() { return learnModeOf() !== ''; }
@@ -7502,6 +7947,7 @@ function handleHide() {
   progress.flush();        // 学习记录不再每题同步写盘，切后台这一下必须落地
   stopAllAudio();          // 立即静音：字母两遍播报 / 拼读链 / 听写序列 / 单词缓存实例
   if (groupTimer) { clearTimeout(groupTimer); groupTimer = null; }
+  cancelMpSpeak();         // 切后台：辨音的「等分包再播」也不再排着
   // 清掉可能残留的拖动中间态与拼读高亮，回来时不会出现「手指还在拖」的错觉
   linkListDragging = false;
   linkListLastY = null;
@@ -8073,6 +8519,22 @@ function handleTouchStart(e) {
     if (hit(flashOkBtn, px, py)) { flashJudge(true); return; }
     if (hit(flashNgBtn, px, py)) { flashJudge(false); return; }
     return;
+  } else if (state === 'meaning') {
+    if (hit(mnBackBtn, px, py)) { state = 'spellMode'; markDirty(); return; }
+    // 模式切换：罚站式两段按钮，随时可切（切了重铺当前题，进度不丢）
+    for (const t of mnTabs) {
+      if (hit(t.rect, px, py)) { mnSetMode(t.mode); return; }
+    }
+    if (mnDone) {
+      if (hit(mnAgainBtn, px, py)) startMeaning(mnChapter);
+      return;
+    }
+    if (mnSpeaker && hit(mnSpeaker, px, py)) { speakWord(mnQueue[mnIdx].en); return; }
+    if (mnNextBtn && hit(mnNextBtn, px, py)) { mnNext(); return; }
+    for (const c of mnChoiceRects) {
+      if (hit(c.rect, px, py)) { mnPick(c.idx); return; }
+    }
+    return;
   } else if (state === 'wordList') {
     // 与词典页一致：按下记账，抬手且未滑动才执行，避免顺手上滑时误点喇叭
     listTapAction = null;
@@ -8096,7 +8558,7 @@ function handleTouchStart(e) {
     if (hit(restartBtn, px, py)) { if (lastMode === 'dot') startDot(); else startGame(); }
   } else if (state === 'minpair') {
     if (hit(mpBackBtn, px, py)) { stopAllAudio(); state = 'nav'; navScrollY = 0; markDirty(); return; }
-    if (hit(mpReplayBtn, px, py)) { speakWord(mpAnswer, mpGrade); return; }
+    if (hit(mpReplayBtn, px, py)) { speakWord(mpAnswer, mpAnswerGrade || mpGrade); return; }
     if (mpNextBtn && hit(mpNextBtn, px, py)) { mpNext(); return; }
     for (const c of mpChoiceRects) {
       if (hit(c.rect, px, py)) { mpPick(c.word); return; }
@@ -9251,13 +9713,37 @@ if (typeof module !== 'undefined') {
         return {
           state: state, grade: mpGrade, idx: mpIdx, total: mpQueue.length,
           answer: mpAnswer, picked: mpPicked, right: mpRight,
-          question: q ? { a: q.a, b: q.b, diff: q.diff } : null,
+          question: q ? { a: q.a, b: q.b, diff: q.diff, own: !!q.own, answerGrade: mpAnswerGrade } : null,
+          own: q ? !!q.own : false,
+          pool: (MIN_PAIRS[mpGrade] && MIN_PAIRS[mpGrade].pool) || [],
           choices: mpChoiceRects.map(function (c) { return { word: c.word, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }),
           replay: mpReplayBtn, next: mpNextBtn, back: mpBackBtn
         };
       },
       minpairPick: function (word) { mpPick(word); },
       minpairNext: function () { mpNext(); },
+      // 单词选义：进入 / 读当前题目 / 作答 / 下一题 / 切模式 / 命中几何
+      enterMeaning: function (cid, gid) {
+        if (gid && BOOKS[gid] && gid !== currentGradeId) setCurrentGrade(gid);
+        startMeaning(cid || SPELL_CHAPTERS[0].id);
+      },
+      meaningState: function () {
+        drawMeaning();
+        const w = mnQueue[mnIdx];
+        return {
+          state: state, chapter: mnChapter, mode: mnMode, idx: mnIdx, total: mnQueue.length,
+          done: mnDone, ok: mnOk, ng: mnNg, picked: mnPicked, right: mnRight,
+          word: w ? w.en : '', cn: w ? w.cn : '',
+          choices: mnChoices.map(function (c) { return c.cn; }),
+          rightCn: (mnChoices.find(function (c) { return c.right; }) || {}).cn || '',
+          rects: mnChoiceRects.map(function (c) { return { idx: c.idx, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }),
+          tabs: mnTabs.map(function (t) { return { mode: t.mode, rect: t.rect }; }),
+          speaker: mnSpeaker, next: mnNextBtn, back: mnBackBtn, again: mnAgainBtn
+        };
+      },
+      meaningPick: function (i) { mnPick(i); },
+      meaningNext: function () { mnNext(); },
+      meaningSetMode: function (m) { mnSetMode(m); },
       // 首页整页滚动：读取当前偏移与最大可滚
       navScroll: function () { drawNav(); return { y: navScrollY, max: navMaxScrollY }; },
       setNavScroll: function (y) { navScrollY = y; },

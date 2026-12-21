@@ -85,10 +85,10 @@ test('点「全部单元」进模式页，当前章节是 all', () => {
   assert.strictEqual(dbg.spellChapter(), 'all');
 });
 
-test('八种模式都能从「全部单元」进，不抛错', () => {
+test('九种模式都能从「全部单元」进，不抛错', () => {
   const modes = dbg.spellModeCards().map((c) => c.mode);
-  assert.deepStrictEqual(modes, ['spell', 'sight', 'dict', 'words', 'match', 'link', 'progress', 'flash']);
-  const expect = { spell: 'spellConfig', sight: 'spellConfig', dict: 'dictation', words: 'wordList', match: 'match', link: 'link', progress: 'progress', flash: 'flash' };
+  assert.deepStrictEqual(modes, ['spell', 'sight', 'meaning', 'dict', 'words', 'match', 'link', 'progress', 'flash']);
+  const expect = { spell: 'spellConfig', sight: 'spellConfig', meaning: 'meaning', dict: 'dictation', words: 'wordList', match: 'match', link: 'link', progress: 'progress', flash: 'flash' };
   dbg.spellModeCards().forEach((c) => {
     dbg.goNav();
     tapRect(dbg.navCards().filter((x) => x.key === 'unit').find((u) => u.id === 'all').rect);   // 全部单元

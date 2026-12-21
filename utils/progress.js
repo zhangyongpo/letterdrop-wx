@@ -26,11 +26,12 @@ const MODES = {
   match: '单词配对',
   link: '单词连连',
   dictation: '听写',
+  meaning: '单词选义',
   minpair: '听音辨音',
   flash: '认读闪卡',
   other: '其它'
 };
-const MODE_ORDER = ['spell', 'review', 'match', 'link', 'dictation', 'minpair', 'flash', 'other'];
+const MODE_ORDER = ['spell', 'review', 'match', 'link', 'dictation', 'meaning', 'minpair', 'flash', 'other'];
 
 // 字母级玩法标识（不按单词记，单独统计局数与得分）
 const LETTER_GAMES = { drop: '找字母', dot: '字母点点' };
