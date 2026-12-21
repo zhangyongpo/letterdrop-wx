@@ -201,7 +201,7 @@ module.exports = {
     "yellow",
     "yes",
     "you",
-    "your"
+    "your",
   ],
   "g3b": [
     "activity",
@@ -402,7 +402,7 @@ module.exports = {
     "winter",
     "wonderful",
     "worried",
-    "worry"
+    "worry",
   ],
   "g4": [
     "a_lot",
@@ -592,7 +592,7 @@ module.exports = {
     "yuan",
     "yummy",
     "zoo",
-    "zookeeper"
+    "zookeeper",
   ],
   "g4b": [
     "activity",
@@ -692,7 +692,7 @@ module.exports = {
     "watch",
     "when",
     "will",
-    "year"
+    "year",
   ],
   "g5": [
     "ago",
@@ -830,7 +830,7 @@ module.exports = {
     "wife",
     "wish",
     "woman",
-    "writing"
+    "writing",
   ],
   "g6": [
     "afraid",
@@ -957,7 +957,7 @@ module.exports = {
     "word",
     "yesterday",
     "yoghurt",
-    "yours"
+    "yours",
   ],
   "p3": [
     "air",
@@ -1069,7 +1069,7 @@ module.exports = {
     "white",
     "year",
     "yellow",
-    "zoo"
+    "zoo",
   ],
   "p3b": [
     "about",
@@ -1185,7 +1185,7 @@ module.exports = {
     "where",
     "who",
     "woman",
-    "yummy"
+    "yummy",
   ],
   "p4": [
     "a_lot_of",
@@ -1296,7 +1296,7 @@ module.exports = {
     "whose",
     "why",
     "windy",
-    "winter"
+    "winter",
   ],
   "p4b": [
     "a_box_of",
@@ -1437,7 +1437,7 @@ module.exports = {
     "window",
     "word",
     "work",
-    "workbook"
+    "workbook",
   ],
   "p5": [
     "afraid",
@@ -1557,7 +1557,7 @@ module.exports = {
     "worry",
     "wrong",
     "young",
-    "yours"
+    "yours",
   ],
   "p6": [
     "add",
@@ -1702,7 +1702,7 @@ module.exports = {
     "win",
     "winner",
     "writer",
-    "yesterday"
+    "yesterday",
   ]
-}
+  }
 };

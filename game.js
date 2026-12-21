@@ -39,6 +39,54 @@ const SPELL_FONT = (typeof adapter.loadFont === 'function')
 const { BOOKS, GRADES: JOININ_GRADES } = require('./data/book_index');
 const textbook = require('./utils/textbook');   // 当前教材版本（外研 Join In / 人教 PEP）
 
+// ============ 网页版 / 微信版的能力差异 ============
+// 知识工具站里的网页版是「精简版」：只放三年级上册前两个单元的单词内容，其余单元/册次
+// 照常列出来（册次可以切、单元卡片能看到章节名），但单元卡置灰、点上去提示去微信小游戏玩。
+// 微信小游戏版（adapter.PLATFORM !== 'web'）一律不受这些限制。
+const IS_WEB = adapter.PLATFORM === 'web';
+const WEB_OPEN_GRADES = { g3: 1, p3: 1 };
+// 网页版每册只放开前两个单元（外研三上 = Welcome + Unit 1，人教三上 = Unit 1 + Unit 2）。
+// 其余单元只显示不开放；对应音频也已在打包时裁掉。
+const WEB_UNITS_PER_BOOK = 2;
+// bookId -> { chapterId: 1 }：网页版真正能进的单元
+const WEB_OPEN_CHAPTERS = {};
+function chapterLocked(bookId, chapterId) {
+  if (!IS_WEB) return false;
+  if (!WEB_OPEN_GRADES[bookId]) return true;          // 整册都不开放
+  const set = WEB_OPEN_CHAPTERS[bookId];
+  return !set || !set[chapterId];
+}
+// 册次：网页版照常可切换（让用户能看到每册有哪些单元），只是里面的单元是灰的
+function gradeLocked() { return false; }
+function openGrades(list) { return IS_WEB ? list.filter((g) => WEB_OPEN_GRADES[g.id]) : list; }
+// 开放范围内重算「全部单元」词表，过滤最小对立对；章节本身保留，供首页展示灰卡
+function trimWebBooks() {
+  if (!IS_WEB) return;
+  Object.keys(WEB_OPEN_GRADES).forEach((id) => {
+    const b = BOOKS[id];
+    if (!b || !b.chapters) return;
+    const open = b.chapters.slice(0, WEB_UNITS_PER_BOOK);
+    WEB_OPEN_CHAPTERS[id] = {};
+    open.forEach((c) => { WEB_OPEN_CHAPTERS[id][c.id] = 1; });
+    if (b.all) {
+      const words = [];
+      b.chapters.forEach((c) => {
+        if (!WEB_OPEN_CHAPTERS[id][c.id]) return;
+        (c.words || []).forEach((w) => words.push(w));
+      });
+      b.all.words = words;
+    }
+    const mp = MIN_PAIRS[id];
+    if (mp && mp.pairs) {
+      mp.pairs = mp.pairs.filter((p) => WEB_OPEN_CHAPTERS[id][p.unitA] && WEB_OPEN_CHAPTERS[id][p.unitB]);
+      mp.wordCount = mp.pairs.length;
+    }
+  });
+}
+trimWebBooks();
+// 微信小游戏里搜得到的名字，弹窗引导用
+const WX_GAME_NAME = '字母拼拼';
+
 // 当前教材版本的册次列表：外研六册或人教六册，由 applyTextbook 重建。
 // 其余代码一律读这个变量，不要直接读 book_index 的 GRADES。
 let GRADES = JOININ_GRADES;   // 下方 initTextbook() 会按本地存储的版本覆盖一次
@@ -49,7 +97,7 @@ let currentGradeId = 'g3';
 let BOOK = BOOKS.g3;
 let SPELL_CHAPTERS = BOOK.chapters.concat(BOOK.all);
 // 六册发音 mp3 已全部生成并放入各册分包，所有章节（含 Plays）均开放，不再置灰。
-let SPELL_OPEN = BOOK.chapters.map((c) => c.id);
+let SPELL_OPEN = BOOK.chapters.filter((c) => !chapterLocked(currentGradeId, c.id)).map((c) => c.id);
 
 // 记住首页选中的册（下次进来还是这本）。按教材分开记：外研记外研的册，人切记人教的册，
 // 切回来仍是各自上次停的那本，不会串到另一套书的册次上。
@@ -83,7 +131,8 @@ function setCurrentGrade(id) {
   currentGradeId = BOOKS[id] ? id : 'g3';
   BOOK = BOOKS[currentGradeId];
   SPELL_CHAPTERS = BOOK.chapters.concat(BOOK.all);
-  SPELL_OPEN = BOOK.chapters.map((c) => c.id);
+  // 网页版只有前两个单元能进：SPELL_OPEN 决定「全部章节」合并范围和开放态
+  SPELL_OPEN = BOOK.chapters.filter((c) => !chapterLocked(currentGradeId, c.id)).map((c) => c.id);
   chapterScrollY = 0;
   setGrade(currentGradeId); // 切换 audio.js 的发音查找年级
 }
@@ -117,11 +166,13 @@ function applyTextbook(id, silent) {
   lastDropScore = progress.letterLast('drop');
   lastDotScore = progress.letterLast('dot');
   // 换教材等于换了一整套书：选中册回到第一册，年级条与首页滚动都归位
+  // （网页版第一册就是三上，天然落在开放册里）
   navBookId = null;
   gradeScrollY = 0;
   navScrollY = 0;
   navBookScrollX = 0;
-  const first = GRADES[0] ? GRADES[0].id : 'g3';
+  const firstOpen = openGrades(GRADES)[0] || GRADES[0];
+  const first = firstOpen ? firstOpen.id : 'g3';
   setCurrentGrade(first);
   saveBook();
   // 词典页的词表缓存是按「当前这套书」建的，换书必须作废，否则会继续显示上一套书的词
@@ -135,7 +186,9 @@ function applyTextbook(id, silent) {
 // 外研六册、人教六册现在都有配音，正常情况下列表就是全套；
 // 过滤 noAudio 的逻辑保留着，将来某册临时缺音时不用再改这里。
 function syncPackScope() {
-  setPackScope(GRADES.filter((g) => !g.noAudio).map((g) => g.id));
+  // 网页版只放三上的语音包，离线音频页也就只有这一册
+  // （未开放册的分包没有下发，列出来点了只会「下载失败」）
+  setPackScope(GRADES.filter((g) => !g.noAudio && !gradeLocked(g.id) && (!IS_WEB || WEB_OPEN_GRADES[g.id])).map((g) => g.id));
 }
 
 // 启动时对齐：上次选的若不是默认版本，把 GRADES 换过来
@@ -269,7 +322,7 @@ function sentIndex() {
       const from = shortGrade(book.title) + ' · ' + chapterLabelEn(ch);
       (ch.words || []).forEach((w, wi) => {
         const k = String(w.en).toLowerCase();
-        if (!chapOf.has(k)) chapOf.set(k, { chapIdx: ci, wordIdx: wi, from: from });
+        if (!chapOf.has(k)) chapOf.set(k, { chapIdx: ci, chId: ch.id, wordIdx: wi, from: from });
       });
     });
 
@@ -278,6 +331,12 @@ function sentIndex() {
       if (typeof sent !== 'string') return;
       const meta = chapOf.get(String(head).toLowerCase()) ||
         { chapIdx: 99, wordIdx: 99, from: book ? shortGrade(book.title) : bookId };
+      // 网页版：只把「开放的册 + 开放的单元」的句子放进反向索引，
+      // 否则词典里点开一个词，靠「其他例句」还能翻到未开放单元的句子
+      if (IS_WEB) {
+        if (!WEB_OPEN_GRADES[bookId]) return;
+        if (!meta.chId || chapterLocked(bookId, meta.chId)) return;
+      }
       const toks = sent.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/);
       const seen = new Set();
       toks.forEach((tk) => {
@@ -681,9 +740,12 @@ function lexEntries() {
   if (lexAllCache) return lexAllCache;
   const out = [];
   GRADES.forEach((g) => {
+    // 网页版词典只收三上开放的两个单元（其余册要点进微信小游戏才有）
+    if (!WEB_OPEN_GRADES[g.id] && IS_WEB) return;
     const book = BOOKS[g.id];
     const chs = (book && book.chapters) || [];
     chs.forEach((ch) => {
+      if (chapterLocked(g.id, ch.id)) return;
       const unit = String(ch.name || '');
       const unitEn = chapterLabelEn(ch);
       (ch.words || []).forEach((w) => {
@@ -990,10 +1052,16 @@ let chapterScrollY = 0;          // 二级菜单列表滚动偏移
 // 于是「章节页标题写着人教版、下面列的还是外研三上的单元」（没点过册次 chip 时最明显）。
 // 以首页选中册为准补齐；没有历史册就落到当前教材的第一册。
 // 放在这里而不是更早，是因为 setCurrentGrade 会写 chapterScrollY，早于它声明会触发 TDZ。
+// 网页版另加一道：以前在微信版存过的册可能是锁住的（四上等），冷启动直接回落到开放册。
+if (navBookId && gradeLocked(navBookId)) {
+  navBookId = null;
+  saveBook();
+}
 if (navBookId) {
   if (navBookId !== currentGradeId) setCurrentGrade(navBookId);
-} else if (!GRADES.some((g) => g.id === currentGradeId)) {
-  setCurrentGrade(GRADES[0].id);
+} else if (gradeLocked(currentGradeId) || !GRADES.some((g) => g.id === currentGradeId)) {
+  const firstOpen = openGrades(GRADES)[0] || GRADES[0];
+  setCurrentGrade(firstOpen.id);
 }
 let lastTouchY = null;           // 触摸拖动时的上一个触点 Y（用于章节滚动）
 let spellChapterName = '';       // 当前章节名（拼写页顶部显示）
@@ -2408,6 +2476,21 @@ function fitUnitName(text, maxW, wantPx, minPx) {
   return { px: px, lines: [cut + '…'] };
 }
 
+// 册次 chip 右上角的小锁（网页版里非三上的册：入口保留，点开提示去微信）
+function drawChipLock(rect) {
+  const w = 9, h = 7;
+  const x = rect.x + rect.w - w - 5;
+  const y = rect.y + 5;
+  ctx.fillStyle = tone('#b08a63');
+  roundRectPath(ctx, x, y, w, h, 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y - 0.6, w * 0.3, Math.PI, 0);
+  ctx.strokeStyle = tone('#b08a63');
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
 function drawNav() {
   ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
@@ -2440,7 +2523,10 @@ function drawNav() {
   ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.fillText('字母拼拼', W / 2, H * 0.072);
 
-  const sub = '找字母 · 选单元拼单词';
+  const navBidNow = navBookId || currentGradeId;
+  const sub = IS_WEB
+    ? (WEB_OPEN_GRADES[navBidNow] ? '三上前两单元 · 选单元拼单词' : '本册在微信小游戏里 · 单元可预览')
+    : '找字母 · 选单元拼单词';
   let subSize = Math.min(15, W * 0.040);
   ctx.font = subSize + 'px sans-serif';
   let sW = measureTextCached(sub);
@@ -2472,8 +2558,12 @@ function drawNav() {
 
   // 掌握度数据：整册词摊平一次（「全部单元」卡用），各单元卡各取自己的词表
   const navBid = navBookId || currentGradeId;
+  // 「全部单元」只合并能进的单元：网页版没放开的单元不参与，否则会把整册都算进去
   const bookWords = [];
-  (book.chapters || []).forEach((c) => { (c.words || []).forEach((w) => bookWords.push(w)); });
+  (book.chapters || []).forEach((c) => {
+    if (chapterLocked(navBid, c.id)) return;
+    (c.words || []).forEach((w) => bookWords.push(w));
+  });
 
   // 先量出整页内容高，再决定起点：整体略偏上居中，底部自然留白
   // （以前是反解按钮高度把页面撑到底，现在按钮高度固定，空白留在页面底部而不是塞进按钮里）
@@ -2556,6 +2646,7 @@ function drawNav() {
     y += barH + 10;
   }
 
+  // 字母类玩法（字母掉落 / 字母点点）网页版同样开放：字母音已经内置，不依赖册次数据
   groupLabel('找字母', '最高 ' + best + ' / ' + dotBest);
   findModes.forEach((m, i) => {
     const rect = { x: leftX + i * (tileW + colGap), y: y, w: tileW, h: findH };
@@ -2591,8 +2682,11 @@ function drawNav() {
   ctx.clip();
   GRADES.forEach((g, i) => {
     const rect = { x: leftX + i * (chipW + chipGap) - navBookScrollX, y: y + 2, w: chipW, h: chipH };
-    navBookChips.push({ rect: rect, id: g.id });
+    navBookChips.push({ rect: rect, id: g.id, locked: gradeLocked(g.id) });
     const on = g.id === (navBookId || currentGradeId);
+    // 网页版：非三上的册照样列出来（入口保留），但画成半透明 + 右上角小锁，点上去引导去微信
+    const locked = gradeLocked(g.id);
+    if (locked) ctx.globalAlpha = 0.45;
     roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 12);
     if (on) {
       ctx.fillStyle = tone(inkCard('#ff7a18'));
@@ -2621,6 +2715,10 @@ function drawNav() {
       ctx.font = '' + cs + 'px sans-serif';
     }
     ctx.fillText(shortGrade(g.title), rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5);
+    if (locked) {
+      ctx.globalAlpha = 1;
+      drawChipLock(rect);
+    }
   });
   ctx.restore();
   y += chipH + 8;
@@ -2630,6 +2728,7 @@ function drawNav() {
   const toolH = findH;
   const gridTop = y;                                // 顺序流式排布：单元区紧接册次条
   const toolTop = gridTop + gridH + 14;             // 词典组接在单元区下方，不再贴底
+  const bookOpen = !IS_WEB || !!WEB_OPEN_GRADES[navBid];
   units.forEach((ch, i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
@@ -2641,8 +2740,12 @@ function drawNav() {
     };
     const chunk = ch.all ? bookWords : (ch.words || []);
     const prog = ch.minpair ? null : progress.unitMastery(navBid, chunk);
-    navCards.push({ rect: rect, key: 'unit', id: ch.id, enabled: true, prog: prog });
+    // 网页版：只有开放册的前两个单元可进，其余单元照样画出来（让用户看到章节名），但置灰+
+    // 小锁，点了弹「去微信小游戏玩」
+    const locked = IS_WEB && (ch.minpair ? true : (ch.all ? !bookOpen : chapterLocked(navBid, ch.id)));
+    navCards.push({ rect: rect, key: 'unit', id: ch.id, enabled: !locked, locked: locked, prog: prog });
     const chStars = ch.minpair ? 0 : progress.unitStars(navBid, ch.id);
+    if (locked) ctx.globalAlpha = 0.42;
     if (ch.minpair) {
       drawUnitCard(rect, 'Ear', '听音辨音', true);     // 最小对立对辨音：两词只差一个音素（不算拼写掌握）
     } else if (ch.all) {
@@ -2653,6 +2756,10 @@ function drawNav() {
       const en = unitNameEn(ch);
       const big = en && en.toLowerCase() !== String(t.main).toLowerCase() ? en : '';
       drawUnitCard(rect, t.main, big, true, prog, chStars);
+    }
+    if (locked) {
+      ctx.globalAlpha = 1;
+      drawChipLock(rect);
     }
   });
 
@@ -2665,11 +2772,19 @@ function drawNav() {
   ctx.textAlign = 'right';
   ctx.font = Math.min(13, W * 0.033) + 'px sans-serif';
   ctx.fillStyle = tone(inkSubSoft('#b99274'));
-  ctx.fillText('共 ' + lexEntries().length + ' 词', leftX + cardW - 4, toolTop + labelH / 2);
+  ctx.fillText(bookOpen ? ('共 ' + lexEntries().length + ' 词') : '微信里可查', leftX + cardW - 4, toolTop + labelH / 2);
 
   const dictRect = { x: leftX, y: toolTop + labelH, w: cardW, h: toolH };
-  navCards.push({ rect: dictRect, key: 'dict' });
-  drawPillCard(dictRect, '词典', '中英都能搜', true);
+  const dictLocked = IS_WEB && !bookOpen;
+  navCards.push({ rect: dictRect, key: 'dict', locked: dictLocked });
+  if (dictLocked) {
+    ctx.globalAlpha = 0.42;
+    drawPillCard(dictRect, '词典', '微信里可查', true);
+    ctx.globalAlpha = 1;
+    drawChipLock(dictRect);
+  } else {
+    drawPillCard(dictRect, '词典', '中英都能搜', true);
+  }
 
   // 整页可滚动：内容底部（词典卡下沿）超过可视区时，允许滚这么多，底部留一点透气。
   const contentBottom = dictRect.y + dictRect.h;
@@ -3283,6 +3398,97 @@ function drawToast() {
   ctx.fillText(toastText, W / 2, y + h / 2 + 1, w - 32);
 }
 
+// 网页版引流弹窗：其余十册只在首页留入口，点上去提示去微信小游戏玩。
+// 这块不做二维码（Canvas 里画码要额外解码器），只给「微信里搜名字」这一条最省事的路径。
+let promoOpen = false;
+let promoReason = 'book';   // 'book' = 整册未开放；'minpair' = 听音辨音只在微信里
+let promoBtn = null;
+
+function showWxPromo(reason) {
+  promoReason = reason || 'book';
+  promoOpen = true;
+  markDirty();
+}
+
+// 引流弹层里的小程序码：只有网页版会走到这里，用浏览器 Image 加载，加载完重绘一次
+let promoQr = null;
+let promoQrTried = false;
+function getPromoQr() {
+  if (promoQrTried) return promoQr;
+  promoQrTried = true;
+  if (typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.onload = function () { promoQr = img; markDirty(); };
+  img.onerror = function () { promoQr = null; };
+  img.src = 'assets/letterdrop-miniapp-qr.png';
+  return null;
+}
+
+function drawWxPromo() {
+  const qrImg = getPromoQr();
+  const qrSize = 96;
+  const cw = Math.min(320, W - 44);
+  const ch = 310;
+  const cx = W / 2 - cw / 2;
+  const cy = H / 2 - ch / 2;
+  // 遮罩
+  ctx.fillStyle = tone('rgba(30,18,6,0.42)');
+  ctx.fillRect(0, 0, W, H);
+  // 卡片
+  ctx.fillStyle = tone(surface(0.99));
+  roundRectPath(ctx, cx, cy, cw, ch, 18);
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = tone('rgba(255,122,24,0.35)');
+  roundRectPath(ctx, cx, cy, cw, ch, 18);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
+  ctx.font = '19px sans-serif';
+  ctx.fillText(promoReason === 'minpair' ? '听音辨音在微信小游戏里' : '这一册在微信小游戏里', W / 2, cy + 34);
+
+  ctx.fillStyle = tone(inkCard('#ff7a18'));
+  ctx.font = '15px sans-serif';
+  ctx.fillText('微信里免费 · 十二册全部开放', W / 2, cy + 62);
+
+  ctx.fillStyle = tone(inkSub('#8a5a2b'));
+  ctx.font = '13px sans-serif';
+  ctx.fillText('网页版是轻量试玩版（只放三上前两单元）', W / 2, cy + 86);
+
+  const qrX = W / 2 - qrSize / 2;
+  const qrY = cy + 102;
+  ctx.fillStyle = tone('rgba(255,255,255,0.97)');
+  roundRectPath(ctx, qrX - 7, qrY - 7, qrSize + 14, qrSize + 14, 12);
+  ctx.fill();
+  if (qrImg) {
+    try { ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize); } catch (e) { /* 忽略 */ }
+  } else {
+    ctx.fillStyle = tone(inkSubSoft('#a06a33'));
+    ctx.font = '12px sans-serif';
+    ctx.fillText('小程序码', W / 2, qrY + qrSize / 2);
+  }
+
+  ctx.fillStyle = tone(inkSubSoft('#a06a33'));
+  ctx.font = '12.5px sans-serif';
+  ctx.fillText('不用下载，离线也能听', W / 2, cy + 210);
+  ctx.font = '12px sans-serif';
+  ctx.fillText('扫码或搜小游戏「' + WX_GAME_NAME + '」', W / 2, cy + 230);
+
+  const bw = Math.min(200, cw - 56);
+  const bh = 40;
+  const bx = W / 2 - bw / 2;
+  const by = cy + ch - bh - 18;
+  promoBtn = { x: bx, y: by, w: bw, h: bh };
+  ctx.fillStyle = tone(inkCard('#ff7a18'));
+  roundRectPath(ctx, bx, by, bw, bh, 12);
+  ctx.fill();
+  ctx.fillStyle = tone(inkText('#ffffff'));
+  ctx.font = '15px sans-serif';
+  ctx.fillText('知道了', W / 2, by + bh / 2 + 1);
+}
+
 // 一级菜单：选择年级/册次（三~六年级共 6 册，卡片超出屏幕时可上下滑动）
 function drawGrade() {
   ctx.fillStyle = tone(bgGrad);
@@ -3322,7 +3528,10 @@ function drawGrade() {
     if (y + cardH < topY || y > topY + listH) return; // 不可见的卡片不参与命中判定
     const rect = { x: W / 2 - cardW / 2, y, w: cardW, h: cardH };
     gradeCards.push({ rect, id: g.id });
-    const sub = isGradeReady(g.id) ? '已下载 · 点击进入' : (g.sub + ' · 点此下载发音');
+    const closedOnWeb = IS_WEB && !WEB_OPEN_GRADES[g.id];
+    const sub = closedOnWeb
+      ? '可进去看单元 · 练习在微信小游戏里'
+      : (isGradeReady(g.id) ? '已下载 · 点击进入' : (g.sub + ' · 点此下载发音'));
     drawMenuCard(rect, g.title, sub, true, Math.min(CARD_TITLE_PX, cardH * 0.32));
   });
   ctx.restore();
@@ -3348,7 +3557,8 @@ function needGradeDownload(id) {
 function enterGrade(id) {
   navBookId = id;                 // 首页册次 chip 跟着记一下，回来还是这本
   saveBook();
-  if (!needGradeDownload(id)) {
+  // 网页版不进分包下载流程：没放开的册没有音频包，进去只是看灰掉的单元列表
+  if (!needGradeDownload(id) || IS_WEB) {
     setCurrentGrade(id);
     chapterScrollY = 0;
     state = 'chapter';
@@ -3478,6 +3688,8 @@ function drawChapter() {
   if (chapterScrollY > maxScroll) chapterScrollY = maxScroll;
 
   chapterCards = [];
+  // 网页版：没放开的册 / 单元同样列出来，只是置灰加锁，点了提示去微信小游戏
+  const bookOpenHere = !IS_WEB || !!WEB_OPEN_GRADES[currentGradeId];
   // 先算出能容纳最长单元名的统一标题字号，保证所有单元按钮字号一致（不再各自缩放）
   const chMaxTW = (W - 40) - 92;
   let uniTitleSize = CARD_TITLE_PX;
@@ -3496,8 +3708,9 @@ function drawChapter() {
     const openOk = (ch.id === 'all') || (SPELL_OPEN.indexOf(ch.id) >= 0);
     // 认读流程：本单元没有能分块的词就直接置灰，避免进去是一局空题
     const sightOk = !sightFlow || ch.id === 'all' || sightWordsOfChapter(ch.id).length > 0;
-    const enabled = openOk && sightOk;
-    chapterCards.push({ rect, id: ch.id, enabled });
+    const locked = IS_WEB && (ch.id === 'all' ? !bookOpenHere : chapterLocked(currentGradeId, ch.id));
+    const enabled = openOk && sightOk && !locked;
+    chapterCards.push({ rect, id: ch.id, enabled, locked });
     // 仅绘制落在可视区域内的卡片
     if (y + rowH >= listTop - 4 && y <= listBottom + 4) {
       let sub;
@@ -3519,6 +3732,10 @@ function drawChapter() {
         sub = count + ' 个单词';
       }
       drawMenuCard(rect, ch.name, sub, enabled, uniTitleSize);
+      if (locked) {
+        ctx.globalAlpha = 1;
+        drawChipLock(rect);
+      }
     }
   });
 }
@@ -3568,6 +3785,7 @@ function drawSpellMode() {
 
   // 模式卡片：前 4 张全宽一条一条排（主流程），后 4 张两两成排（半宽小卡，省高度）
   const cardW = Math.min(360, W - 80);
+  // 网页版不下放「字母连连」（字母级玩法），微信版照旧
   const modes = [
     { mode: 'spell', title: '单词拼写', sub: '听音 / 看中文，拼出单词' },
     { mode: 'sight', title: '拼写 · 整体认读', sub: '不是一个个字母，而是一段一段拼' },
@@ -4378,9 +4596,10 @@ function drawSettings() {
   ctx.font = Math.min(CARD_TITLE_SM, 16) + 'px sans-serif';
   ctx.fillText('离线音频', entryRects[1].x + 14, tbY + 19);
   const nPacked = packedList().length;
-  ctx.fillStyle = tone(nPacked > 0 ? inkText('#c85a0c') : inkSubSoft('#b99274'));
+  ctx.fillStyle = tone((IS_WEB || nPacked > 0) ? inkText('#c85a0c') : inkSubSoft('#b99274'));
   ctx.font = TYPE_T3 + 'px sans-serif';
-  ctx.fillText(nPacked > 0 ? ('已缓存 ' + nPacked + ' / ' + packGrades().length + ' 册') : '未缓存 · 建议下载',
+  ctx.fillText(IS_WEB ? ('随页面加载 ' + packGrades().length + ' 册')
+    : (nPacked > 0 ? ('已缓存 ' + nPacked + ' / ' + packGrades().length + ' 册') : '未缓存 · 建议下载'),
     entryRects[1].x + 14, tbY + 38);
 
   // 底部一行并排：左「学习报告」（家长看累计时长的入口），右「恢复默认」。
@@ -4450,6 +4669,10 @@ function audioPackNext() {
 }
 
 function startPackDownload(grade) {
+  if (IS_WEB) {                            // 网页版没有分包，发音随页面一起加载
+    showToast('网页版发音已随页面加载，无需下载');
+    return;
+  }
   if (audioPackDl) {                       // 串行：正在下的先下完，避免并发抢带宽
     if (audioPackQueue.indexOf(grade) < 0 && audioPackDl.grade !== grade) audioPackQueue.push(grade);
     return;
@@ -4498,7 +4721,7 @@ function drawAudioPack() {
   ctx.fillText('离线音频', W / 2, TITLE_Y);
   ctx.fillStyle = tone(inkSubSoft('#b99274'));
   ctx.font = TYPE_T3 + 'px sans-serif';
-  ctx.fillText('提前下载，没网也能读', W / 2, SUB_Y);
+  ctx.fillText(IS_WEB ? '发音已随页面加载，打开即用' : '提前下载，没网也能读', W / 2, SUB_Y);
 
   const cardX = 16;
   const cardW = W - 32;
@@ -4516,11 +4739,14 @@ function drawAudioPack() {
   ctx.textAlign = 'left';
   ctx.fillStyle = tone(inkText('#5a2d00'));
   ctx.font = Math.min(17, W * 0.045) + 'px sans-serif';
-  ctx.fillText('已缓存 ' + packedList().length + ' / ' + packGrades().length + ' 册', cardX + 16, sumY + sumH / 2);
+  const packedN = IS_WEB ? packGrades().length : packedList().length;
+  ctx.fillText('已缓存 ' + packedN + ' / ' + packGrades().length + ' 册', cardX + 16, sumY + sumH / 2);
   ctx.textAlign = 'right';
   ctx.fillStyle = tone(inkSub('#a06a33'));
   ctx.font = TYPE_T3 + 'px sans-serif';
-  ctx.fillText('约 ' + packedMb().toFixed(1) + ' MB / 共 ' + totalMb().toFixed(1) + ' MB', cardX + cardW - 16, sumY + sumH / 2);
+  ctx.fillText(IS_WEB ? '随页面加载，无需下载'
+    : ('约 ' + packedMb().toFixed(1) + ' MB / 共 ' + totalMb().toFixed(1) + ' MB'),
+    cardX + cardW - 16, sumY + sumH / 2);
 
   // 六册逐行
   const rowY0 = sumY + sumH + 12;
@@ -4547,11 +4773,11 @@ function drawAudioPack() {
     ctx.fillText(audioPackName(g), cardX + 16, y + rowH / 2);
     ctx.fillStyle = tone(inkSubSoft('#b99274'));
     ctx.font = Math.min(11.5, W * 0.031) + 'px sans-serif';
-    ctx.fillText('约 ' + (PACK_MB[g] || 0).toFixed(1) + ' MB', cardX + 16 + nameW + 10, y + rowH / 2 + 1);
+    ctx.fillText(IS_WEB ? '已随页面加载' : ('约 ' + (PACK_MB[g] || 0).toFixed(1) + ' MB'), cardX + 16 + nameW + 10, y + rowH / 2 + 1);
 
     const btn = { x: cardX + cardW - 12 - btnW, y: y + (rowH - btnH) / 2, w: btnW, h: btnH };
     const downloading = !!(audioPackDl && audioPackDl.grade === g);
-    const done = isPacked(g);
+    const done = isPacked(g) || IS_WEB;   // 网页版的发音随页面一起下发，永远算已就绪
     if (downloading) {
       // 下载中：浅底 + 百分比，不可再点
       ctx.fillStyle = tone('rgba(255,243,230,0.96)');
@@ -4594,7 +4820,7 @@ function drawAudioPack() {
   // 全部下载
   const allY = rowY0 + packGrades().length * (rowH + rowGap) + 4;
   audioPackAllBtn = { x: cardX, y: allY, w: cardW, h: 48 };
-  const allDone = packedList().length >= packGrades().length;
+  const allDone = IS_WEB || packedList().length >= packGrades().length;
   ctx.fillStyle = tone(allDone ? surface(0.9) : inkKey('#ff7a18'));
   roundRectPath(ctx, audioPackAllBtn.x, audioPackAllBtn.y, audioPackAllBtn.w, audioPackAllBtn.h, CARD_R_LG);
   ctx.fill();
@@ -4614,8 +4840,8 @@ function drawAudioPack() {
   ctx.fillStyle = tone(inkSubSoft('#b99274'));
   ctx.font = Math.min(11.5, W * 0.031) + 'px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(packGrades().length + ' 册共约 ' + totalMb().toFixed(1) + ' MB，建议在 Wi-Fi 下下载', W / 2, allY + 48 + 20);
-  ctx.fillText('微信清理缓存或版本更新后，可能需要重新下载', W / 2, allY + 48 + 40);
+  ctx.fillText(IS_WEB ? '网页版的发音随页面一起下载，打开就能听，不用再等进度条' : (packGrades().length + ' 册共约 ' + totalMb().toFixed(1) + ' MB，建议在 Wi-Fi 下下载'), W / 2, allY + 48 + 20);
+  ctx.fillText(IS_WEB ? '其余册的发音在微信小游戏「' + WX_GAME_NAME + '」里' : '微信清理缓存或版本更新后，可能需要重新下载', W / 2, allY + 48 + 40);
 }
 
 
@@ -4925,11 +5151,13 @@ const LEX_CHIP_H = 32;           // 章节筛选 chip 的高度（和首页册�
 // 章节筛选条：第 1 格「全部章节」占两格宽，后面 6 格是六册。
 // 一律均分、不横滑——最多 7 格，320 屏也放得下（每格约 32px）。
 function drawLexChips(y) {
+  const books = openGrades(GRADES);         // 网页版只有三上，筛选项也就一格
   const x0 = 16, avail = W - 32, gap = 5;
-  const cw = (avail - 7 * gap) / 8;         // 8 = 1（全部章节占 2 格）+ 6 册
+  const slots = 2 + books.length;           // 「全部章节」固定占 2 格，其余每册 1 格
+  const cw = (avail - (slots - 1) * gap) / slots;
   const firstW = cw * 2 + gap;
   const labels = [{ id: '', text: '全部章节', w: firstW }];
-  GRADES.forEach((g) => labels.push({ id: g.id, text: shortGrade(g.title), w: cw }));
+  books.forEach((g) => labels.push({ id: g.id, text: shortGrade(g.title), w: cw }));
 
   lexBookChips = [];
   let x = x0;
@@ -5091,7 +5319,8 @@ function drawLexicon() {
   ctx.textBaseline = 'middle';
   ctx.font = Math.floor(Math.min(13, W * 0.034)) + 'px sans-serif';
   ctx.fillStyle = tone('#b99274');
-  const scope = lexBookId ? shortGrade((GRADES.find((g) => g.id === lexBookId) || {}).title || '') : '六册全部单元';
+  const scopeDefault = IS_WEB ? '三上全部单元' : '六册全部单元';
+  const scope = lexBookId ? shortGrade((GRADES.find((g) => g.id === lexBookId) || {}).title || '') : scopeDefault;
   const countText = lexQuery
     ? '命中 ' + lexRows.length + ' / ' + lexScopedTotal() + ' 词 · 按首字母'
     : '共 ' + lexRows.length + ' 词 · ' + scope + ' · 按首字母';
@@ -6746,6 +6975,7 @@ function draw() {
   else if (state === 'minpair') drawMinPair();
   else if (state === 'lexicon') { drawLexicon(); drawLexSentPanel(); }
   if (tbPanel) drawTextbookPanel();         // 教材版本面板：盖在首页/设置页之上
+  if (promoOpen) drawWxPromo();              // 网页版引流弹窗，盖在当前页之上
   if (toastUntil > nowMs()) drawToast();   // 轻提示浮在所有页面之上
   // 记录「这份命中区属于哪个状态」：各页的按钮矩形都是在 draw 里写出来的，
   // 触摸前用它保证「即将点到的矩形确实属于当前页」，见 onTouchStart 开头的补画逻辑。
@@ -7348,6 +7578,28 @@ function loop() {
   raf(loop);
 }
 
+// ---- 桌面浏览器：鼠标滚轮 ----
+// 微信小游戏没有滚轮，网页版（platform/adapter.js）会把 wheel 的默认行为拦掉，
+// 所以这里把滚轮换算成「手指位移」交给同一个 applyScrollDelta，滚动上限与惯性完全一致。
+function wheelScrollKind() {
+  if (state === 'lexicon') return lexSentPanel ? 'lexSent' : 'lexicon';
+  if (state === 'link') return 'linkList';
+  if (state === 'nav' || state === 'grade' || state === 'chapter' ||
+      state === 'wordList' || state === 'progress') return state;
+  return '';
+}
+
+function onWheelScroll(deltaY) {
+  const kind = wheelScrollKind();
+  if (!kind) return false;
+  // 一格滚轮约 100（像素模式）或 3（行模式，DeltaMode=1）；夹在 24~140，免得一格飞一屏
+  let d = Math.abs(Number(deltaY) || 0);
+  if (!d) return false;
+  d = Math.min(140, Math.max(24, d));
+  applyScrollDelta(kind, deltaY > 0 ? -d : d);   // 往下滚 = 内容上移 = 手指往上滑
+  return true;
+}
+
 // ---- 滚动：统一入口 + 惯性 ----
 // 微信小游戏的 touchmove 到抬手就断，列表「抬起来就死」，没有系统那种滑行手感。
 // 这里做两件事：
@@ -7547,6 +7799,8 @@ function handleTouchStart(e) {
 
   // 教材版本面板：打开时独占触摸，任何点击只归面板（含点空白关闭）
   if (tbPanel) { handleTextbookPanelTap(px, py); return; }
+  // 网页版引流弹窗：点哪儿都关掉，不往下透
+  if (promoOpen) { promoOpen = false; markDirty(); return; }
 
   if (state === 'nav') {
     const cy = py + navScrollY;   // 命中判定用内容坐标（绘制时页面上移了 navScrollY）
@@ -7573,8 +7827,11 @@ function handleTouchStart(e) {
       if (c.key === 'review') { startReviewWrong('nav'); return; }
       if (c.key === 'drop') { if (FIND_LETTER_ENABLED) startGame(); return; }
       if (c.key === 'dot') { if (FIND_LETTER_ENABLED) enterDotConfig(); return; }
-      if (c.key === 'unit') { navPendingCard = { id: c.id }; return; }
-      if (c.key === 'dict') { openLexicon(); return; }
+      if (c.key === 'unit') {
+        if (c.locked) { showWxPromo(c.id === '__minpair' ? 'minpair' : 'book'); return; }
+        navPendingCard = { id: c.id }; return;
+      }
+      if (c.key === 'dict') { if (c.locked) { showWxPromo(c.id === '__minpair' ? 'minpair' : 'book'); return; } openLexicon(); return; }
       if (c.key === 'today') { enterToday(); return; }
       if (c.key === 'report') { enterReport('nav'); return; }
     }
@@ -8097,7 +8354,9 @@ function handleTouchEnd() {
   if (navChipDrag) {
     const d = navChipDrag;
     navChipDrag = null;
-    if (!d.moved && d.id) { navBookId = d.id; saveBook(); markDirty(); }
+    // 网页版：锁住的册不切，只弹「去微信小游戏玩」
+    if (!d.moved && d.id && gradeLocked(d.id)) { showWxPromo(); }
+    else if (!d.moved && d.id) { navBookId = d.id; saveBook(); markDirty(); }
   }
   // 首页单元/辨音卡：抬手且没滑动才进入（滑动手势已在 onTouchMove 里清空 pending）
   if (state === 'nav' && !navTouchMoved && navPendingCard) {
@@ -8926,6 +9185,8 @@ if (typeof module !== 'undefined') {
       lexDownload: function () { return lexAudioDl ? { gid: lexAudioDl.gid, name: lexAudioDl.name, word: lexAudioDl.word, pct: lexAudioDl.pct } : null; },
       gradeReady: function (g) { return isGradeReady(g); },
       goDict: function () { return lexQuery; },
+      // 鼠标滚轮（仅网页版接线，见 index.html）：返回 true 表示当前页吃掉了这次滚动
+      wheel: function (deltaY) { return onWheelScroll(deltaY); },
       spellModeCards: function () { drawSpellMode(); return spellModeCards.map(function (c) { return { mode: c.mode, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },      // 单词对对碰：真实起一局并回读棋盘几何（供 tools/check_match_layout.js 校验块高与居中）
       // 全部单词列表（拼单词 → 全部单词）：几何 + 滚动（供 check_all_unit.js 校验「滑动不误触」）
       wordListGeom: function () {
