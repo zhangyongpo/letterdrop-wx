@@ -628,8 +628,8 @@ function surface(level) {
 //   loading     —— 年级发音分包下载中（进度条）
 //   loadFail    —— 分包下载失败（可重试 / 仍要进入，发音回退逐字母拼读）
 //   chapter     —— 拼单词：二级菜单（具体章节 + 全部章节）
-//   spellMode   —— 练习模式选择（单词拼写 / 整体认读 / 单词选义 / 全部单词 / 对对碰 / 字母连连 / 听写 / 错词本 / 闪卡）
-//   meaning     —— 单词选义：英→中四选一（看词选义 / 听音选义两种模式，10 题一轮）
+//   spellMode   —— 练习模式选择（单词拼写 / 整体认读 / 练一练 / 全部单词 / 对对碰 / 字母连连 / 听写 / 错词本 / 闪卡）
+//   meaning     —— 练一练（单词选义）：词义四选一，英→中 / 听音→中 / 中→英 三个方向，10 题一轮
 //   spellConfig —— 单词拼写的二级配置页（练习方式：听音拼单词 / 中文转单词；干扰强度：无 / 一倍 / 两倍）
 //   spell       —— 拼单词：拼写练习（含答对后的弹框）
 //   link        —— 字母连连：字母网格拖动连线找单词（含答对弹框与完成态）
@@ -3829,7 +3829,7 @@ function drawSpellMode() {
   const modes = [
     { mode: 'spell', title: '单词拼写', sub: '听音 / 看中文，拼出单词' },
     { mode: 'sight', title: '拼写 · 整体认读', sub: '不是一个个字母，而是一段一段拼' },
-    { mode: 'meaning', title: '单词选义', sub: '看词 / 听音，选出中文意思' },
+    { mode: 'meaning', title: '练一练', sub: '英↔中四选一，练词义' },
     { mode: 'dict', title: '单词听写', sub: '按节奏听发音，写单词' },
     { mode: 'words', title: '全部单词', sub: '浏览本单元所有单词' },
     { mode: 'match', title: '单词对对碰', sub: '英中配对消除' },
@@ -4161,9 +4161,9 @@ function drawMinPair() {
   }
 }
 
-// ============ 单词选义（meaning）============
-// 英 → 中四选一，补上「认词义」这一环（拼写/听写练的是中→英，对对碰是配对，闪卡是自评）。
-// 两种模式：看词选义（看英文单词选中文意思）/ 听音选义（只听发音选中文意思）。
+// ============ 练一练（meaning，单词选义）============
+// 词义的四选一，补上「认词义」这一环（拼写 / 听写练的是音与形，对对碰是配对，闪卡是自评）。
+// 三种模式：英→中（看英文选中文）/ 听音→中（听发音选中文）/ 中→英（看中文选英文单词）。
 // 题源与干扰项都取自当前单元词表，和拼写 / 对对碰同源，不会冒超纲词。
 const MN_ROUND = 10;                // 一轮最多 10 题（单元词更少时按词数）
 const MN_MAX_CHOICES = 4;           // 四选一；单元词太少时自动降到 3 选 / 2 选
@@ -4171,8 +4171,8 @@ let mnChapter = '';                 // 当前单元 id
 let mnPool = [];                    // 本单元可用词（en + cn，中文去重）
 let mnQueue = [];                   // 本轮题目
 let mnIdx = 0;
-let mnMode = 'read';                // 'read' = 看词选义 / 'listen' = 听音选义
-let mnChoices = [];                 // 本题候选 [{cn, right}]
+let mnMode = 'read';                // 'read' = 英→中 / 'listen' = 听音→中 / 'cnen' = 中→英
+let mnChoices = [];                 // 本题候选 [{text, right}]
 let mnPicked = -1;                  // 已选下标（-1 = 未答）
 let mnRight = false;
 let mnOk = 0, mnNg = 0;
@@ -4180,6 +4180,10 @@ let mnDone = false;
 let mnBackBtn = null, mnNextBtn = null, mnSpeaker = null, mnAgainBtn = null;
 let mnTabs = [];
 let mnChoiceRects = [];
+
+// 问答两侧的「答案语言」：英→中/听音→中 选中文释义，中→英 选英文单词
+function mnAskKey() { return 'cn'; }                        // 题干字段
+function mnAnswerKey() { return mnMode === 'cnen' ? 'en' : 'cn'; }   // 候选字段
 
 // 取本单元可出题的词：与 getChapterWordsPlain 同源（跳过短语与重复词），
 // 再按中文释义去重——两个词一个意思（如 hi / hello 都叫「你好」）会让题目出现两个正确答案。
@@ -4227,12 +4231,22 @@ function mnDeal() {
   mnNextBtn = null;
   const w = mnQueue[mnIdx];
   if (!w) { mnChoices = []; return; }
-  const others = mnPool.filter((p) => p.en !== w.en && p.cn !== w.cn);
-  const picked = shuffleMP(others).slice(0, Math.min(MN_MAX_CHOICES - 1, others.length));
-  const items = picked.map((p) => ({ cn: p.cn, right: false }));
-  items.push({ cn: w.cn, right: true });
+  const key = mnAnswerKey();
+  // 干扰项按「被选的那一侧」去重：中→英时比英文，英→中时比中文
+  const seen = new Set([String(w[key]).toLowerCase()]);
+  const others = [];
+  shuffleMP(mnPool).forEach((p) => {
+    if (p.en === w.en) return;
+    const k = String(p[key]).toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    others.push(p);
+  });
+  const picked = others.slice(0, Math.min(MN_MAX_CHOICES - 1, others.length));
+  const items = picked.map((p) => ({ text: p[key], right: false }));
+  items.push({ text: w[key], right: true });
   mnChoices = shuffleMP(items);
-  // 听音选义：进题就念一次（这是唯一线索），看词选义不念，答完再念
+  // 听音→中：进题就念一次（这是唯一线索）；英→中 / 中→英 不念，答完再念
   if (mnMode === 'listen') speakWord(w.en);
   markDirty();
 }
@@ -4275,20 +4289,24 @@ function drawMeaning() {
 
   ctx.fillStyle = tone(inkTitle('#5a2d00'));
   ctx.font = '' + TYPE_T1 + 'px sans-serif';
-  ctx.fillText('单词选义', W / 2, TITLE_Y);
+  ctx.fillText('练一练', W / 2, TITLE_Y);
 
   const ch = SPELL_CHAPTERS.find((c) => c.id === mnChapter);
   const chName = mnChapter === 'all' ? '全部单元' : (ch ? chapterLabelEn(ch) : '');
   ctx.fillStyle = tone(inkSub('#a06a33'));
   ctx.font = TYPE_T2 + 'px sans-serif';
-  ctx.fillText(chName + ' · 选出正确的中文意思', W / 2, SUB_Y);
+  ctx.fillText(chName + ' · ' + (mnMode === 'cnen' ? '看中文，选出英文单词' : '看英文，选出中文意思'), W / 2, SUB_Y);
 
-  // ---- 两种模式的分段切换（看词 / 听音）
-  const tabW = 104, tabH = 34, tabGap = 10;
+  // ---- 三个方向的分段切换：英→中 / 听音→中 / 中→英
+  const tabW = 96, tabH = 34, tabGap = 8;
   const tabY = SUB_Y + 16;
-  const tabX0 = W / 2 - (tabW * 2 + tabGap) / 2;
+  const tabX0 = W / 2 - (tabW * 3 + tabGap * 2) / 2;
   mnTabs = [];
-  [{ mode: 'read', label: '看词选义' }, { mode: 'listen', label: '听音选义' }].forEach((t, i) => {
+  [
+    { mode: 'read', label: '英→中' },
+    { mode: 'listen', label: '听音→中' },
+    { mode: 'cnen', label: '中→英' }
+  ].forEach((t, i) => {
     const rect = { x: tabX0 + i * (tabW + tabGap), y: tabY, w: tabW, h: tabH };
     const on = mnMode === t.mode;
     ctx.fillStyle = tone(on ? inkKey('#ff7a18') : surface(0.95));
@@ -4372,7 +4390,7 @@ function drawMeaning() {
   const groupH = 108 + 16 + mnChoices.length * optH + (mnChoices.length - 1) * optGap + tailH;
   const gTop = areaTop + Math.max(0, (areaBottom - areaTop - groupH) / 2);
 
-  // ---- 题干卡：看词模式显示单词，听音模式只给喇叭
+  // ---- 题干卡：英→中显示英文单词，听音→中只给喇叭，中→英显示中文释义
   const qCard = { x: leftX, y: gTop, w: cardW, h: 108 };
   ctx.fillStyle = tone(surface(0.95));
   roundRectPath(ctx, qCard.x, qCard.y, qCard.w, qCard.h, 22);
@@ -4387,6 +4405,18 @@ function drawMeaning() {
       ctx.font = '20px ' + (SPELL_FONT || 'sans-serif');
       ctx.fillText(w.en, W / 2, qCard.y + qCard.h - 16);
     }
+  } else if (mnMode === 'cnen') {
+    // 中→英：题干是中文释义（可能较长），按宽度缩字号，最多缩到 17px
+    mnSpeaker = null;
+    let fz = 30;
+    const maxW = qCard.w - 44;
+    ctx.font = fz + 'px sans-serif';
+    while (fz > 17 && ctx.measureText(w.cn).width > maxW) {
+      fz -= 1;
+      ctx.font = fz + 'px sans-serif';
+    }
+    ctx.fillStyle = tone(inkText('#5a2d00'));
+    ctx.fillText(w.cn, W / 2, qCard.y + qCard.h / 2);
   } else {
     mnSpeaker = null;
     let fz = 38;
@@ -4400,7 +4430,8 @@ function drawMeaning() {
     ctx.fillText(w.en, W / 2, qCard.y + qCard.h / 2);
   }
 
-  // ---- 四个候选（竖排整条，中文释义长也能读全）
+  // ---- 四个候选（竖排整条）；英→中/听音→中 是中文释义，中→英 是英文单词
+  const isEn = mnMode === 'cnen';
   const optY0 = qCard.y + qCard.h + 16;
   mnChoiceRects = [];
   mnChoices.forEach((c, i) => {
@@ -4423,21 +4454,22 @@ function drawMeaning() {
     roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
     ctx.stroke();
 
-    // 选项标号 + 释义：释义按可用宽度缩字号，避免长释义被裁掉
+    // 选项标号 + 文本：按可用宽度缩字号，避免长释义被裁掉
     ctx.textAlign = 'left';
     ctx.fillStyle = tone(inkSubSoft('#a06a33'));
     ctx.font = '15px sans-serif';
     ctx.fillText('ABCD'[i] + '', rect.x + 16, rect.y + rect.h / 2);
     const textX = rect.x + 16 + 22;
     const textW = rect.w - (textX - rect.x) - 18;
-    let fz = 19;
-    ctx.font = fz + 'px sans-serif';
-    while (fz > 13 && ctx.measureText(c.cn).width > textW) {
+    let fz = isEn ? 21 : 19;
+    const fontOf = isEn ? (fz + 'px ' + (SPELL_FONT || 'sans-serif')) : (fz + 'px sans-serif');
+    ctx.font = fontOf;
+    while (fz > 13 && ctx.measureText(c.text).width > textW) {
       fz -= 1;
-      ctx.font = fz + 'px sans-serif';
+      ctx.font = isEn ? (fz + 'px ' + (SPELL_FONT || 'sans-serif')) : (fz + 'px sans-serif');
     }
     ctx.fillStyle = tone(inkText('#3a2410'));
-    ctx.fillText(c.cn, textX, rect.y + rect.h / 2);
+    ctx.fillText(c.text, textX, rect.y + rect.h / 2);
     ctx.textAlign = 'center';
     mnChoiceRects.push({ rect: rect, idx: i });
   });
@@ -4452,7 +4484,7 @@ function drawMeaning() {
     } else {
       ctx.fillStyle = tone(inkText('#c0392b'));
       ctx.font = '16px sans-serif';
-      ctx.fillText('✗ 正确答案是「' + (mnChoices.find((c) => c.right) || {}).cn + '」', W / 2, fbY);
+      ctx.fillText('✗ 正确答案是「' + ((mnChoices.find((c) => c.right) || {}).text || '') + '」', W / 2, fbY);
     }
     const btnW = 160, btnH = 44;
     const btnY = Math.min(CONTENT_BOTTOM - btnH - 12, fbY + 20);
@@ -4467,7 +4499,8 @@ function drawMeaning() {
     mnNextBtn = null;
     ctx.fillStyle = tone(inkSubSoft('#a06a33'));
     ctx.font = TYPE_T3 + 'px sans-serif';
-    ctx.fillText(mnMode === 'listen' ? '点喇叭可再听一遍' : '选出这个单词的中文意思', W / 2, fbY + 6);
+    ctx.fillText(mnMode === 'listen' ? '点喇叭可再听一遍'
+      : (mnMode === 'cnen' ? '选出和这个意思对应的英文单词' : '选出这个单词的中文意思'), W / 2, fbY + 6);
   }
 }
 
@@ -9734,8 +9767,8 @@ if (typeof module !== 'undefined') {
           state: state, chapter: mnChapter, mode: mnMode, idx: mnIdx, total: mnQueue.length,
           done: mnDone, ok: mnOk, ng: mnNg, picked: mnPicked, right: mnRight,
           word: w ? w.en : '', cn: w ? w.cn : '',
-          choices: mnChoices.map(function (c) { return c.cn; }),
-          rightCn: (mnChoices.find(function (c) { return c.right; }) || {}).cn || '',
+          choices: mnChoices.map(function (c) { return c.text; }),
+          rightText: (mnChoices.find(function (c) { return c.right; }) || {}).text || '',
           rects: mnChoiceRects.map(function (c) { return { idx: c.idx, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }),
           tabs: mnTabs.map(function (t) { return { mode: t.mode, rect: t.rect }; }),
           speaker: mnSpeaker, next: mnNextBtn, back: mnBackBtn, again: mnAgainBtn

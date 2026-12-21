@@ -26,7 +26,7 @@ const MODES = {
   match: '单词配对',
   link: '单词连连',
   dictation: '听写',
-  meaning: '单词选义',
+  meaning: '练一练',
   minpair: '听音辨音',
   flash: '认读闪卡',
   other: '其它'
