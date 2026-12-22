@@ -2887,7 +2887,7 @@ function drawTextbookPanel() {
   const cardH = 92;
   const gap = 12;
   const headH = 54;
-  const footH = 54;
+  const footH = 76;   // 取消按钮 40 + 底部一行免责说明
   const list = textbook.list();
   const panelH = headH + list.length * cardH + (list.length - 1) * gap + footH;
   const px = W / 2 - cardW / 2;
@@ -2958,6 +2958,11 @@ function drawTextbookPanel() {
   ctx.fillStyle = tone(inkText('#8a5a2b'));
   ctx.font = TYPE_T2 + 'px sans-serif';
   ctx.fillText(tbPanelFirst ? '先用外研 Join In' : '取消', W / 2, tbPanelClose.y + tbPanelClose.h / 2);
+
+  // 底部一行免责：版本名只用于帮用户认出所用课本，明示与出版机构无关联
+  ctx.fillStyle = tone(inkSubSoft('#b99274'));
+  ctx.font = Math.min(10.5, W * 0.027) + 'px sans-serif';
+  ctx.fillText('独立开发的单词练习工具，与出版机构无关联', W / 2, tbPanelClose.y + tbPanelClose.h + 15);
 }
 
 function openTextbookPanel(from) {
@@ -2984,7 +2989,7 @@ function closeTextbookPanel() {
 function handleTextbookPanelTap(px, py) {
   for (const c of tbPanelCards) {
     if (!hit(c.rect, px, py)) continue;
-    if (!c.ready) { showToast('人教 PEP 词库整理中，下一版开放'); return; }
+    if (!c.ready) { showToast('该版本词库整理中，下一版开放'); return; }
     if (c.id === textbook.current()) { closeTextbookPanel(); return; }
     applyTextbook(c.id);
     closeTextbookPanel();
