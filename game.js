@@ -3889,9 +3889,12 @@ function drawTileCard(rect, title, sub, enabled) {
   roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, CARD_R_SM);
   ctx.stroke();
 
-  const cx = rect.x + rect.w / 2;
-  const maxTW = rect.w - 22;
-  ctx.textAlign = 'center';
+  // 文字左对齐：和上面几张全宽卡（drawMenuCard）同一套起笔位置，两行字都从同一条竖线开始，
+  // 八张卡排下来不会一半居中一半靠左。窄卡留白收窄到 16，副标才有地方放。
+  const pad = 16;
+  const maxTW = rect.w - pad * 2;
+  const bx = rect.x + pad;
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
 
   let ts = Math.min(CARD_TITLE_SM, rect.w * 0.17);
@@ -3902,7 +3905,7 @@ function drawTileCard(rect, title, sub, enabled) {
     ctx.font = ts + 'px sans-serif';
   }
   ctx.fillStyle = tone(inkText(enabled ? '#ffffff' : '#6f6f6f'));
-  ctx.fillText(title, cx, rect.y + rect.h * 0.40);
+  ctx.fillText(title, bx, rect.y + rect.h * 0.40);
 
   if (sub) {
     let ss = Math.min(TYPE_T3, rect.w * 0.085);
@@ -3912,8 +3915,11 @@ function drawTileCard(rect, title, sub, enabled) {
       ss = Math.max(9, Math.floor(ss * maxTW / sw));
       ctx.font = ss + 'px sans-serif';
     }
+    let text = sub;
+    while (text.length > 1 && measureTextCached(text) > maxTW) text = text.slice(0, -1);
+    if (text !== sub && text.length > 1) text = text.slice(0, -1) + '…';
     ctx.fillStyle = tone(inkSub(enabled ? 'rgba(255,255,255,0.92)' : 'rgba(80,80,80,0.85)'));
-    ctx.fillText(sub, cx, rect.y + rect.h * 0.68);
+    ctx.fillText(text, bx, rect.y + rect.h * 0.68);
   }
   ctx.textAlign = 'center';
 }
@@ -4658,7 +4664,7 @@ function drawSpellMode() {
     { mode: 'meaning', title: '选一选', sub: '英↔中四选一' },
     { mode: 'dict', title: '听—写', sub: '听发音，写下来' },
     { mode: 'order', title: '拼句子', sub: '点词块，排成一句话' },
-    { mode: 'words', title: '全部单词', sub: '浏览本单元所有单词' },
+    { mode: 'words', title: '全部', sub: '浏览本单元所有单词' },
     { mode: 'match', title: '对对消', sub: '英中配对消除' },
     { mode: 'link', title: '连一连', sub: '拖字母，连成词' },
   ];
