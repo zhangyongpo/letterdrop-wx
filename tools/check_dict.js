@@ -86,8 +86,10 @@ test('首页有且只有一个「词典」入口，点它进 lexicon 页', () =>
   const dicts = dbg.navCards().filter((c) => c.key === 'dict');
   assert.strictEqual(dicts.length, 1, '首页应恰有 1 个词典入口');
   const r = dicts[0].rect;
-  assert.ok(r.h >= 36 && r.w > 100, '词典入口太小：' + JSON.stringify(r));
-  assert.ok(r.y > H * 0.5, '词典入口应在首页下半部分（实际 y=' + r.y.toFixed(0) + '）');
+  // 词典已弱化成今日学习条左侧的窄按钮：够大能点即可，不再要求整行大按钮
+  assert.ok(r.h >= 40 && r.h <= 52, '词典按钮应是与今日条同高的细条：' + JSON.stringify(r));
+  assert.ok(r.w >= 48 && r.w <= 64, '词典按钮应为窄按钮：' + JSON.stringify(r));
+  assert.ok(r.y < H * 0.2, '词典按钮应在页面顶部（今日学习同行），实际 y=' + r.y.toFixed(0) + '）');
   tapRect(r);
   assert.strictEqual(dbg.state(), 'lexicon', '点词典应进 lexicon，实际 ' + dbg.state());
 });

@@ -22,20 +22,22 @@ const REVIEW_STEPS = [1, 2, 4, 7];
 
 // 练习玩法标识与展示名（按天分布统计用）。未知玩法归入 other，不影响旧数据。
 const MODES = {
-  spell: '拼单词',
+  spell: '拼一拼',
   review: '错词复习',
-  match: '单词配对',
-  link: '单词连连',
-  dictation: '听写',
-  meaning: '练一练',
+  match: '对对消',
+  link: '连一连',
+  dictation: '听—写',
+  meaning: '选一选',
   minpair: '听音辨音',
   flash: '认读闪卡',
+  order: '拼句子',
   other: '其它'
 };
-const MODE_ORDER = ['spell', 'review', 'match', 'link', 'dictation', 'meaning', 'minpair', 'flash', 'other'];
+const MODE_ORDER = ['spell', 'review', 'match', 'link', 'dictation', 'meaning', 'minpair', 'flash', 'order', 'other'];
 
 // 字母级玩法标识（不按单词记，单独统计局数与得分）
-const LETTER_GAMES = { drop: '找字母', dot: '字母点点' };
+// drop（找字母）已下架，key 保留只为兼容历史数据；现在在用的两种是 dot / ball
+const LETTER_GAMES = { drop: '找字母', dot: '字母点点', ball: '字母连珠' };
 
 // 分模块学习时长只认已知标识（单词玩法 8 种 + 字母玩法 2 种），其它一律只算进总时长
 function modeKey(mode) {
@@ -97,7 +99,7 @@ function shiftDay(key, delta) {
 }
 
 function blankLetters() {
-  return { drop: { n: 0, s: 0, b: 0 }, dot: { n: 0, s: 0, b: 0 } };
+  return { drop: { n: 0, s: 0, b: 0 }, dot: { n: 0, s: 0, b: 0 }, ball: { n: 0, s: 0, b: 0 } };
 }
 
 function blankDay() {
@@ -111,9 +113,9 @@ function blankBranch() {
   return {
     wrong: {},
     stats: {
-      practice: 0, correct: 0, activeDays: 0, durationSec: 0, dropGames: 0, dotGames: 0,
-      best: { drop: 0, dot: 0 },   // 字母玩法历史最高分（drop=找字母 / dot=字母点点）
-      last: { drop: 0, dot: 0 }    // 上一局得分，结算页显示「比上次 ±N」
+      practice: 0, correct: 0, activeDays: 0, durationSec: 0, dropGames: 0, dotGames: 0, ballGames: 0,
+      best: { drop: 0, dot: 0, ball: 0 },   // 字母玩法历史最高分（dot=字母点点 / ball=字母连珠）
+      last: { drop: 0, dot: 0, ball: 0 }    // 上一局得分，结算页显示「比上次 ±N」
     },
     days: {}, streak: { last: '', days: 0 }, known: {},
     stars: {},                // 单元最佳星级：'g3|u1' → 1..3（0/缺失 = 还没评过）
@@ -230,8 +232,9 @@ function normalizeBranch(obj) {
       durationSec: Number(statObj.durationSec) || 0,
       dropGames: Number(statObj.dropGames) || 0,
       dotGames: Number(statObj.dotGames) || 0,
-      best: { drop: Number(bestObj.drop) || 0, dot: Number(bestObj.dot) || 0 },
-      last: { drop: Number(lastObj.drop) || 0, dot: Number(lastObj.dot) || 0 }
+      ballGames: Number(statObj.ballGames) || 0,
+      best: { drop: Number(bestObj.drop) || 0, dot: Number(bestObj.dot) || 0, ball: Number(bestObj.ball) || 0 },
+      last: { drop: Number(lastObj.drop) || 0, dot: Number(lastObj.dot) || 0, ball: Number(lastObj.ball) || 0 }
     },
     days: days,
     streak: { last: String(st.last || ''), days: Number(st.days) || 0 },
@@ -477,6 +480,7 @@ function recordGame(kind, score) {
   if (sc > (g.b || 0)) g.b = sc;
   touchLetterBest(kd, sc, true);
   if (kd === 'drop') data.stats.dropGames = (Number(data.stats.dropGames) || 0) + 1;
+  else if (kd === 'ball') data.stats.ballGames = (Number(data.stats.ballGames) || 0) + 1;
   else data.stats.dotGames = (Number(data.stats.dotGames) || 0) + 1;
   touchStreak();
   save();
@@ -501,8 +505,8 @@ function letterLast(kind) {
 function touchLetterBest(kind, score, skipSave) {
   const kd = LETTER_GAMES[kind] ? kind : 'drop';
   const sc = Math.max(0, Math.round(Number(score) || 0));
-  if (!data.stats.best) data.stats.best = { drop: 0, dot: 0 };
-  if (!data.stats.last) data.stats.last = { drop: 0, dot: 0 };
+  if (!data.stats.best) data.stats.best = { drop: 0, dot: 0, ball: 0 };
+  if (!data.stats.last) data.stats.last = { drop: 0, dot: 0, ball: 0 };
   if (sc > (Number(data.stats.best[kd]) || 0)) data.stats.best[kd] = sc;
   data.stats.last[kd] = sc;
   if (!skipSave) save();
@@ -589,7 +593,8 @@ function getStats() {
     activeDays: Number(data.stats.activeDays) || 0,
     durationSec: Number(data.stats.durationSec) || 0,
     dropGames: Number(data.stats.dropGames) || 0,
-    dotGames: Number(data.stats.dotGames) || 0
+    dotGames: Number(data.stats.dotGames) || 0,
+    ballGames: Number(data.stats.ballGames) || 0
   };
 }
 
@@ -642,7 +647,7 @@ function daySummary(key) {
     byModeDur: byModeDur,
     duration: Number(d.dur) || 0,
     letters: letters,
-    letterGames: letters.drop.n + letters.dot.n
+    letterGames: letters.drop.n + letters.dot.n + (letters.ball ? letters.ball.n : 0)
   };
 }
 

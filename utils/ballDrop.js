@@ -1,6 +1,6 @@
 // Copyright (c) 2026 zhangyongpo. SPDX-License-Identifier: Apache-2.0
 // utils/ballDrop.js
-// 「字母弹球」核心几何与弹道逻辑（纯函数，不碰平台 API，可在 Node 下自检）
+// 「字母连珠」核心几何与弹道逻辑（纯函数，不碰平台 API，可在 Node 下自检）
 //   棋盘：正方形网格。列距 2r、行距 2r、行列对齐（不交错）；相邻按「周围 8 个」算。
 //   发射：给定起点与角度，逐步推进；左右墙（以及可选的天花板）镜面回弹；
 //         撞到已有球即停，落点在「与被撞球相邻的空格」里取离触点最近的一个。
@@ -15,7 +15,7 @@ const SQ3 = Math.sqrt(3);
 function cellCenter(col, row, geo) {
   const r = geo.r;
   const x = geo.left + r + col * 2 * r;
-  const y = geo.bottom - r - row * 2 * r;
+  const y = geo.bottom - r - row * 2 * r + (geo.sink || 0);   // sink：球墙整块下压的像素偏移
   return { x: x, y: y };
 }
 

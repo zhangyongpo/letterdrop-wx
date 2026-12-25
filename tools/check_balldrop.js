@@ -1,4 +1,4 @@
-// check_balldrop.js —— 字母弹球几何/弹道/落点/连线自检（纯逻辑，不依赖 canvas）
+// check_balldrop.js —— 字母连珠几何/弹道/落点/连线自检（纯逻辑，不依赖 canvas）
 const B = require('../utils/ballDrop');
 const bad = [];
 const geo = { cols: 7, rows: 9, r: 22, left: 10, bottom: 620 };

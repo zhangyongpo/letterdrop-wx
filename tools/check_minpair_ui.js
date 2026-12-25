@@ -45,13 +45,14 @@ let failed = 0;
 function test(name, fn) { try { fn(); console.log('✓ ' + name); } catch (e) { failed += 1; console.log('✗ ' + name + ' :: ' + (e && e.message)); } }
 function tap(r) { const x = r.x + r.w / 2, y = r.y + r.h / 2; dbg.tapAt(x, y); dbg.tapUp(x, y); }
 
-test('首页末张是听音辨音卡，整页可滚且滚动有上限', () => {
+test('首页末张是听音辨音卡，滚动量有上限且能滚到底', () => {
   dbg.goNav();
   const cards = dbg.navCards();
   const units = cards.filter((c) => c.key === 'unit');
   assert.strictEqual(units[units.length - 1].id, '__minpair', '末张应是听音辨音');
   const sc = dbg.navScroll();
-  assert.ok(sc.max > 0, '加辨音卡后内容应超一屏，产生滚动量，实际 max=' + sc.max);
+  // 词典整行下移取消后，8 卡的册子通常一屏放得下；超一屏时也要有上限（不无限拉）
+  assert.ok(sc.max >= 0 && sc.max <= 400, '滚动量应在 0~400，实际 max=' + sc.max);
   dbg.setNavScroll(sc.max);
   assert.strictEqual(dbg.navScroll().y, sc.max, '应能滚到底');
   dbg.setNavScroll(0);

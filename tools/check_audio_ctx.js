@@ -144,12 +144,13 @@ async function test(name, fn) {
     assert.deepStrictEqual(steps, [0, 1, 2, -1, 'done']);
   });
 
-  await test('真实发音缺失时通知界面（不再静默改念字母）', () => {
+  await test('真实发音缺失时只提示界面，不再逐字母拼读', () => {
     const notes = [];
     audio.setFallbackNotifier((w) => notes.push(w));
+    const beforePlay = stats.play;
     audio.speakWord('zzznotinbank');   // 清单里没有 → 走兜底
-    assert.deepStrictEqual(notes, ['zzznotinbank']);
-    audio.stopAllAudio();
+    assert.deepStrictEqual(notes, ['zzznotinbank'], '没有通知界面');
+    assert.strictEqual(stats.play, beforePlay, '缺录音时不应该再发出声音（含逐字母拼读）');
   });
 
   await test('重复调用 stopAllAudio 不报错', () => {

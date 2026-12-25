@@ -343,17 +343,18 @@ function playPart(src, onEnded, onFail) {
   }
 }
 
-// 英文片段：分包未就绪 / 清单未覆盖 / 播放失败时回退为逐字母拼读，保证仍有声音
+// 英文片段：分包未就绪 / 清单未覆盖 / 播放失败时只提示「没录音」，不逐字母拼读
+// （以前会把字母一个个念出来，家长和孩子会以为这词就读成这样，看着像 bug）
 function playEnPart(en, onEnded) {
   const f = slug(en);
   const list = (WORD_AUDIO && WORD_AUDIO[currentGrade]) || [];
   if (list.indexOf(f) < 0 || !readyMap[currentGrade]) {
     notifyFallback(en);
-    announceWord(en, LETTER_SPELL_GAP_MS, () => onEnded(true));
+    onEnded(false);           // 跳过这一段，不留空等
     return;
   }
   playPart(packageRoot(currentGrade) + f + '.mp3', onEnded,
-    () => { notifyFallback(en); announceWord(en, LETTER_SPELL_GAP_MS, () => onEnded(true)); });
+    () => { notifyFallback(en); onEnded(false); });
 }
 
 // 中文片段：中文音频未就绪时直接跳过（不逐字拼读中文），由序列立即接下一段
@@ -425,8 +426,7 @@ function speakWord(word, grade) {
   const f = slug(word);
   const list = (WORD_AUDIO && WORD_AUDIO[g]) || [];
   if (list.indexOf(f) < 0 || !readyMap[g]) {
-    notifyFallback(word);
-    announceWord(word);
+    notifyFallback(word);     // 只提示没有录音，不拼字母
     return;
   }
   const key = g + ':' + f;
@@ -434,13 +434,12 @@ function speakWord(word, grade) {
     let c = wordCtxMap[key];
     if (!c) {
       c = createCtx(packageRoot(g) + f + '.mp3', (res, ctx) => {
-        console.log('[audio] 单词发音所有路径均失败，回退拼读', f, res && res.errMsg);
+        console.log('[audio] 单词发音所有路径均失败，只提示没有录音', f, res && res.errMsg);
         if (wordCtxMap[key] === ctx) {
           if (activeWordCtx === ctx) activeWordCtx = null;
           dropWordCtx(key);
         }
         notifyFallback(word);
-        announceWord(word);
       });
       // 首次播放在「刚切页 / 文件未缓存」时偶尔被静默丢弃；
       // 用 onCanplay 兜底：若加载完成后仍未开始播放，再补一次 play。
@@ -459,7 +458,6 @@ function speakWord(word, grade) {
     c.play();
   } catch (e) {
     notifyFallback(word);
-    announceWord(word);
   }
 }
 

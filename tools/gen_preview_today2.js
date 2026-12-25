@@ -118,7 +118,7 @@ function navPhone(barSub, cap) {
   }).join('');
   return `<div class="phone">
   <div class="title" style="top:${H * 0.072}px">字母拼拼</div>
-  <div class="subtitle" style="top:${H * 0.122}px">找字母 · 选单元拼单词</div>
+  <div class="subtitle" style="top:${H * 0.122}px">找字母 · 趣味拼单词</div>
   <div class="lab" style="top:${drop.rect.y - 24}px;width:${drop.rect.w * 2 + 10}px"><span>找字母</span><i>最高 0 / 0</i></div>
   ${pill(drop.rect, '字母掉落', '抢点')}
   ${pill(dot.rect, '字母点点', '清屏')}

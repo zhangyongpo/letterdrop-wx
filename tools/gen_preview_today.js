@@ -61,7 +61,7 @@ function phone(extra, cap) {
   return `<div class="col"><p class="cap">${cap}</p>
   <div class="phone">
     <div class="title" style="top:${Y_TITLE}px">字母拼拼</div>
-    <div class="sub" style="top:${Y_SUB}px">找字母 · 选单元拼单词</div>
+    <div class="sub" style="top:${Y_SUB}px">找字母 · 趣味拼单词</div>
     ${label('找字母', '最高 0 / 0', Y_TOP)}
     <div class="pill" style="top:${yFind}px;left:16px;width:${TILE_W}px;height:${FIND_H}px"><b>字母掉落</b><i>抢点</i></div>
     <div class="pill" style="top:${yFind}px;left:${16 + TILE_W + 10}px;width:${TILE_W}px;height:${FIND_H}px"><b>字母点点</b><i>清屏</i></div>

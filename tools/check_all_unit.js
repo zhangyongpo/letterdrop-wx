@@ -85,10 +85,12 @@ test('点「全部单元」进模式页，当前章节是 all', () => {
   assert.strictEqual(dbg.spellChapter(), 'all');
 });
 
-test('九种模式都能从「全部单元」进，不抛错', () => {
+// 错词本 / 认读闪卡不吃 chapterId，已从模式页撤到首页「今日学习」下方，这里只剩 8 个单元级玩法
+  test('八种单元级模式都能从「全部单元」进，不抛错', () => {
   const modes = dbg.spellModeCards().map((c) => c.mode);
-  assert.deepStrictEqual(modes, ['spell', 'sight', 'meaning', 'dict', 'words', 'match', 'link', 'progress', 'flash']);
-  const expect = { spell: 'spellConfig', sight: 'spellConfig', meaning: 'meaning', dict: 'dictation', words: 'wordList', match: 'match', link: 'link', progress: 'progress', flash: 'flash' };
+  // 顺序=模式页的行优先顺序：第 4 行「听写 | 连句」，第 5 行「全部单词」独占一条
+  assert.deepStrictEqual(modes, ['spell', 'sight', 'meaning', 'dict', 'order', 'words', 'match', 'link']);
+  const expect = { spell: 'spellConfig', sight: 'spellConfig', meaning: 'meaning', dict: 'dictation', words: 'wordList', match: 'match', link: 'link', order: 'order' };
   dbg.spellModeCards().forEach((c) => {
     dbg.goNav();
     tapRect(dbg.navCards().filter((x) => x.key === 'unit').find((u) => u.id === 'all').rect);   // 全部单元

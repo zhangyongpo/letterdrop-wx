@@ -24,7 +24,7 @@ const UNITS = [
 const phone = (off, cap) => `<div class="phone">
   <div class="cap2">${cap}</div>
   <div class="h">字母拼拼</div>
-  <div class="st">找字母 · 选单元拼单词</div>
+  <div class="st">找字母 · 趣味拼单词</div>
   <div class="lab"><span>找字母</span><i>最高 0 / 0</i></div>
   <div class="grid tight">${pills([['字母掉落', '抢点'], ['字母点点', '清屏']])}</div>
   <div class="lab"><span>拼单词</span><i>三上</i></div>

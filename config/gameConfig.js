@@ -105,11 +105,14 @@ const WORD_BANK = [
 ];
 
 
-// ---- 字母弹球（替代字母点点）----
+// ---- 字母连珠（替代字母点点）----
 const BALL_COLS = 8;                 // 列数固定（行数按屏幕高度算）
 const BALL_RADIUS_MAX = 22;          // 球半径上限；窄屏按宽度反算
-const BALL_CHAIN_OPTIONS = [2, 3, 4];// 难度：连几个相邻球才消
+const BALL_CHAIN_OPTIONS = [2, 2, 2];// 三档门槛统一 2：两颗字母顺序相连就消（难度不靠门槛）
 const BALL_DEFAULT_CHAIN = 2;        // 默认简单（字母顺序相连 2 个即消）
+const BALL_PRESS_OPTIONS = [0, 0.125, 0.25]; // 难度差在球墙下压：简单不下压 / 中等每发压 1/8 球高 / 困难每发压 1/4 球高
+const BALL_DEFAULT_PRESS = 0;        // 默认简单档（不下压）
+const BALL_FILL_RATIO = 1 / 3;       // 开局铺球占屏比例：约 1/3 屏高
 const BALL_MAX_BOUNCE = 5;           // 最多回弹次数（超出即作废）
 const BALL_TOP_BOUNCE = false;       // 天花板是否回弹：false = 触顶即吸附到顶行
 
@@ -142,6 +145,9 @@ module.exports = {
   BALL_RADIUS_MAX,
   BALL_CHAIN_OPTIONS,
   BALL_DEFAULT_CHAIN,
+  BALL_PRESS_OPTIONS,
+  BALL_DEFAULT_PRESS,
+  BALL_FILL_RATIO,
   BALL_MAX_BOUNCE,
   BALL_TOP_BOUNCE,
   WORD_BANK

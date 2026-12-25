@@ -83,7 +83,7 @@ function phone(book, bookIdx, units, h, gap, unitTop) {
     html: `<div class="phone" style="--ph:${h}px">
   <div class="hdr" style="height:${unitTop - 12}px">
     <div class="h">字母拼拼</div>
-    <div class="st">找字母 · 选单元拼单词</div>
+    <div class="st">找字母 · 趣味拼单词</div>
     <div class="lab"><span>找字母</span><i>最高 0 / 0</i></div>
     <div class="grid tight">${pill('字母掉落', '抢点', false, h)}${pill('字母点点', '清屏', false, h)}</div>
     <div class="lab"><span>拼单词</span><i>${book}</i></div>

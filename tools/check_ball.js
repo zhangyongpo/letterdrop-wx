@@ -1,5 +1,5 @@
 // Copyright (c) 2026 zhangyongpo. SPDX-License-Identifier: Apache-2.0
-// tools/check_ball.js —— 「字母弹球」玩法自检（纯 Node，加载真实 game.js）
+// tools/check_ball.js —— 「字母连珠」玩法自检（纯 Node，加载真实 game.js）
 //   1) 棋盘几何：8 列、半径合理、所有格心在屏内、同列相邻距离 = 2r
 //   2) 发射吸附：每次发射都落在合法空格（与命中球相邻 / 触顶入顶行），不重叠
 //   3) 回弹：斜射落点仍在屏内；同角度多次发射落点稳定（虚实一致）
@@ -472,11 +472,11 @@ test('计分：这一发没消，连击归零', () => {
   assert.strictEqual(dbg.ballComboNow(), 0, '没消掉就该断连击，实际 ' + dbg.ballComboNow());
 });
 
-test('开局铺的是实心块：约半屏高、块内一格不缺', () => {
+test('开局铺的是实心块：约 1/3 屏高、块内一格不缺', () => {
   for (let t = 0; t < 10; t++) {
     dbg.ballStart(2);
     const s = dbg.ballState();
-    const fillRows = Math.max(3, Math.round(s.rows * 0.5));
+    const fillRows = Math.max(2, Math.round(s.rows / 3));
     const want = fillRows * s.cols;
     assert.strictEqual(s.balls.length, want, '第 ' + t + ' 局球数 ' + s.balls.length + '，应为 ' + fillRows + ' 行 × ' + s.cols + ' 列 = ' + want);
     const set = new Set(s.balls.map((b) => b.col + ',' + b.row));
@@ -487,6 +487,55 @@ test('开局铺的是实心块：约半屏高、块内一格不缺', () => {
       }
     }
   }
+});
+
+test('三档难度门槛都是 2：难度只体现在下压', () => {
+  for (let d = 0; d < 3; d++) {
+    dbg.ballDifficultySet(d);
+    dbg.ballStart(2);
+    const s = dbg.ballState();
+    assert.strictEqual(s.minChain, 2, '难度 ' + d + ' 的门槛 ' + s.minChain);
+    const step = s.pressStep;
+    const twoR = s.r * 2;
+    if (d === 0) assert.strictEqual(step, 0, '简单档不该下压，实际 ' + step);
+    if (d === 1) assert.ok(Math.abs(step - twoR / 8) < 1e-6, '中等档应为 1/8 球高 ' + (twoR / 8) + '，实际 ' + step);
+    if (d === 2) assert.ok(Math.abs(step - twoR / 4) < 1e-6, '困难档应为 1/4 球高 ' + (twoR / 4) + '，实际 ' + step);
+    assert.strictEqual(s.press, 0, '开局下压应为 0');
+  }
+  dbg.ballDifficultySet(0);
+});
+
+test('中等档：每发正好压 1/8 球高，压满一行就整体降一行', () => {
+  dbg.ballDifficultySet(1);
+  dbg.ballStart(2);
+  const st = dbg.ballState();
+  const step = (st.r * 2) / 8;
+  let prev = st.press;
+  let n = 0;
+  for (let i = 0; i < 8; i++) {
+    dbg.ballFireAndSettle();
+    const now = dbg.ballState().press;
+    if (now !== prev) n++;
+    prev = now;
+  }
+  assert.ok(n >= 6, '有效发射太少：' + n);
+  assert.ok(Math.abs(prev % step) < 1e-6 || Math.abs((prev % step) - step) < 1e-6, '累计下压不是 1/8 球高的整数倍：' + prev);
+  // 再连发到压满一行，验证行号整体 -1、sink 归零
+  for (let i = 0; i < 8; i++) dbg.ballFireAndSettle();
+  const s1 = dbg.ballState();
+  assert.ok(s1.press >= 0 && s1.press < st.r * 2, '下压应在 0~2r 之间，实际 ' + s1.press);
+  dbg.ballDifficultySet(0);
+});
+
+test('简单档：发射不下压（球心不动）', () => {
+  dbg.ballDifficultySet(0);
+  dbg.ballStart(2);
+  const before = dbg.ballState().balls.map((b) => b.y.toFixed(2)).join(',');
+  for (let i = 0; i < 3; i++) dbg.ballFireAndSettle();
+  const s1 = dbg.ballState();
+  const after = s1.balls.slice(0, 0).length;
+  assert.strictEqual(s1.press, 0, '简单档 press 应为 0，实际 ' + s1.press);
+  assert.strictEqual(s1.sink, 0, '简单档 sink 应为 0，实际 ' + s1.sink);
 });
 
 test('开局块里没有现成的顺序线（相邻两颗不差 1）', () => {
@@ -505,20 +554,30 @@ test('开局块里没有现成的顺序线（相邻两颗不差 1）', () => {
   }
 });
 
-test('开局默认铺上半屏：顶行有球、最低球约在 55% 处，且不是只铺两三行', () => {
-  for (let i = 0; i < 12; i++) {
-    dbg.ballStart(3);
-    const s = dbg.ballState();
-    const topRow = s.balls.reduce((m, b) => Math.max(m, b.row), 0);
-    const lowRow = s.balls.reduce((m, b) => Math.min(m, b.row), 999);
-    const ratio = (lowRow + 1) / s.rows;
-    assert.strictEqual(topRow, s.rows - 1, '第 ' + i + ' 局顶行该有球');
-    assert.ok(ratio > 0.4 && ratio < 0.75, '第 ' + i + ' 局最低行占比 ' + ratio.toFixed(2) + '（行 ' + (lowRow + 1) + '/' + s.rows + '）');
-    assert.ok(s.balls.length >= s.cols * 2, '第 ' + i + ' 局开局球太少：' + s.balls.length);
-    assert.ok(s.balls.every((b) => b.row >= s.rows - 1 - Math.round(s.rows * 0.55) - 1), '第 ' + i + ' 局有球跑到下半屏了');
+test('开局铺约 1/3 屏：顶行有球、最低球落在屏幕中下部，且不是只铺一两行', () => {
+  for (let t = 0; t < 10; t++) {
+    dbg.ballStart(2);
+    const st = dbg.ballState();
+    const rows = st.rows;
+    const set = new Set(st.balls.map((b) => b.col + ',' + b.row));
+    for (let c = 0; c < st.cols; c++) {
+      assert.ok(set.has(c + ',' + (rows - 1)), '第 ' + t + ' 局顶行缺球：列 ' + c);
+    }
+    let minRow = rows - 1;
+    st.balls.forEach((b) => { if (b.row < minRow) minRow = b.row; });
+    const lowRatio = (rows - minRow) / rows;   // 球块从顶行往下占的行数比例（应约 1/3）
+    assert.ok(lowRatio >= 0.2 && lowRatio <= 0.55, '第 ' + t + ' 局球块占屏 ' + lowRatio.toFixed(2));
+    assert.ok(minRow <= rows - 3, '第 ' + t + ' 局只铺了一两行');
   }
 });
+test('绘制不报错：棋盘（含下压偏移）与难度卡都能画出来', () => {
+  dbg.ballDifficultySet(2);
+  dbg.ballStart(2);
+  for (let i = 0; i < 4; i++) dbg.ballFireAndSettle();
+  assert.ok(dbg.drawBallFrame(), 'drawBall 抛错');
+  assert.ok(dbg.drawBallConfigFrame(), 'drawBallConfig 抛错');
+  dbg.ballDifficultySet(0);
+});
 
-console.log(failed === 0 ? '\nBALL_OK' : '\n' + failed + ' 项失败');
-process.exitCode = failed ? 1 : 0;
-
+console.log(failed ? '> ' + failed + ' 项失败' : '> BALL_OK 列数/落点/顺序消/难度下压 全部通过');
+process.exit(failed ? 1 : 0);

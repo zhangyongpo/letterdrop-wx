@@ -111,7 +111,8 @@ test('点细条 → 学习记录页，返回键与底部按钮都在安全区内
   assert.ok(g.review.y + g.review.h <= CONTENT_BOTTOM + 0.5,
     '底部按钮不该越过安全区，实际 ' + (g.review.y + g.review.h).toFixed(1));
   assert.ok(g.review.y > H * 0.5, '底部按钮应在页面下半部，实际 y=' + g.review.y.toFixed(1));
-  assert.ok(g.review.w >= 120 && g.review.h >= 40, '底部按钮应够大，实际 ' + g.review.w + 'x' + g.review.h);
+  // 底部改成三颗等宽（错词本 / 认读闪卡 / 分享周报），单颗宽约 109
+  assert.ok(g.review.w >= 100 && g.review.w <= 130 && g.review.h >= 40, '底部按钮应够大，实际 ' + g.review.w + 'x' + g.review.h);
 });
 
 test('学习记录四个区块：今日 / 近7天 / 今日玩法分布 / 累计，依次不重叠且在安全区', () => {
@@ -174,6 +175,23 @@ test('无错词：底部按钮 → 回首页（不进去空白错词本）', () 
   const g = dbg.todayGeom();
   tapRect(g.review);
   assert.strictEqual(dbg.state(), 'nav', '没有错词应直接回首页，实际 ' + dbg.state());
+});
+
+// ---------- 7) 学习记录页第二颗按钮 → 认读闪卡，返回回学习记录 ----------
+test('认读闪卡：底部第二颗按钮进闪卡，返回回学习记录页', () => {
+  progress.clearAll();
+  dbg.enterToday();
+  const g = dbg.todayGeom();
+  assert.ok(g.flash, '学习记录页应有「认读闪卡」按钮');
+  tapRect(g.flash);
+  const st = dbg.state();
+  // 本册有整词记的词时进 flash；没有时留在 today 并 toast
+  if (st === 'flash') {
+    dbg.goBack();
+    assert.strictEqual(dbg.state(), 'today', '闪卡返回应回学习记录页，实际 ' + dbg.state());
+  } else {
+    assert.strictEqual(st, 'today', '没有整词记的词时应留在学习记录页，实际 ' + st);
+  }
 });
 
 if (failed) {

@@ -292,7 +292,7 @@ test('B3 学习时长只在练习页面累计，离开时结算零头', () => {
   assert.strictEqual(progress.getToday().duration, 16);
 });
 
-test('C1 学习记录页：10 格 4×3 不重叠，今日卡/累计卡显示学习时长', () => {
+test('C1 学习记录页：11 格 4×3 不重叠，今日卡/累计卡显示学习时长', () => {
   progress.clearAll();
   progress.recordCorrect('g3', 'apple', '苹果', 'spell');
   progress.recordFlash('g3', 'school', '学校', true);
@@ -307,7 +307,7 @@ test('C1 学习记录页：10 格 4×3 不重叠，今日卡/累计卡显示学�
   assert.ok(L.c4y + L.c4h <= CONTENT_BOTTOM + 0.5, '累计卡在安全区内');
   assert.ok(L.c3h >= 200, '练习分布卡应足够高放下 4×3');
   const gr = L.grid;
-  assert.ok(gr && gr.count === 10 && gr.cols === 4 && gr.rows === 3, '应有 10 格（8 单词玩法 + 2 字母玩法）');
+  assert.ok(gr && gr.count === 11 && gr.cols === 4 && gr.rows === 3, '应有 11 格（9 单词玩法 + 2 字母玩法）');
   const rects = [];
   for (let i = 0; i < gr.count; i++) {
     const col = i % gr.cols, row = Math.floor(i / gr.cols);
