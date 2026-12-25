@@ -15,7 +15,9 @@ const {
   MAX_LIVES, CORRECT_SCORE, WRONG_PENALTY, speedForLevel, FIND_LETTER_ENABLED,
   LINK_WORD_MIN, LINK_WORD_MAX, LINK_FILL_RATIO,
   LINK_GRID_COLS, LINK_GRID_ROWS, LINK_MAX_WORD_LEN, LINK_DEFAULT_LOWERCASE,
-  DICT_INTERVALS, DICT_DEFAULT_INTERVAL_IDX, DICT_DEFAULT_MODE, DICT_GAP_MS
+  DICT_INTERVALS, DICT_DEFAULT_INTERVAL_IDX, DICT_DEFAULT_MODE, DICT_GAP_MS,
+  BALL_COLS, BALL_RADIUS_MAX, BALL_DEFAULT_CHAIN, BALL_CHAIN_OPTIONS,
+  BALL_MAX_BOUNCE, BALL_TOP_BOUNCE
 } = require('./config/gameConfig');
 const {
   announceLetter, announceWord, speakWord, unlockAudio,
@@ -28,7 +30,8 @@ const { buildPath: linkBuildPath } = require('./utils/link');
 const { buildDictParts, wrapIndex } = require('./utils/dictation');
 const progress = require('./utils/progress');
 const settings = require('./utils/settings');
-const MIN_PAIRS = require('./data/minimal_pairs');   // 最小对立对清单（离线生成，按册次分组）
+const MIN_PAIRS = require('./data/minimal_pairs');
+const IPA = require('./data/ipa');   // 查词典页第二排的英式音标（tools/gen_ipa.js 生成）   // 最小对立对清单（离线生成，按册次分组）
 
 // 英文印刷体（Andika，SIL 出品，OFL 开源可商用），专为初学者识字设计，字母形态清晰规范，
 // 小写 a/g 为课本标准双体结构，最贴近小学英语书写印刷体。用于拼单词页。
@@ -271,6 +274,7 @@ const { glyphUnits, chunkedWidth: measureChunkedWidth } =
 const flash = require('./utils/flash');
 const phoneme = require('./utils/phoneme');
 const sight = require('./utils/sight');
+const ballLib = require('./utils/ballDrop');   // 字母弹球：网格格位 / 弹道 / 落点
 const { WHOLE: WHOLE_WORDS } = require('./data/whole_words');
 const WHOLE_SET = new Set(WHOLE_WORDS);
 const SENTENCES = require('./data/sentences');   // 每词一句真实用法句（只作题面，不朗读）
@@ -1387,7 +1391,7 @@ function endGame() {
   groupActive = false;
   dotActive = false;
   if (groupTimer) clearTimeout(groupTimer);
-  if (lastMode === 'dot') {
+  if (lastMode === 'dot' || lastMode === 'ball') {
     dotBest = progress.touchLetterBest('dot', score);   // 顺手记「上次得分」，都落在当前教材
     lastDotScore = score;
   } else {
@@ -1397,7 +1401,7 @@ function endGame() {
   // 记一局字母玩法（找字母 / 字母点点）：与单词练习分开统计，同时算学习活跃
   if (!sessionRecorded) {
     sessionRecorded = true;
-    progress.recordGame(lastMode === 'dot' ? 'dot' : 'drop', score);
+    progress.recordGame(lastMode === 'drop' ? 'drop' : 'dot', score);
   }
   progress.flush();      // 结算页是最容易直接退出的地方，这局数据立刻落地
   stopAllAudio();        // 结算页不接着念字母：本局的第二遍播报到此为止
@@ -1784,7 +1788,22 @@ function buildSightCandidates(word, level) {
   const lv = Math.max(0, Math.min(2, level === undefined ? sightDistractLevel : level));
   if (lv > 0) {
     const realSet = new Set(descs.map((u) => u.u));
-    const pool = shuffled(sightDistractBlocks(realSet));
+    // 干扰块两层：先造本词的「形近错块」（高度相似，但都不是本词的子串，拼不出答案），
+    // 不够再补全库块——全库块同样要过「非子串」这一关，否则又能凑出正确答案。
+    const queue = [];
+    const used = new Set(realSet);
+    sight.distractBlocksOf(word, realSet).forEach((d) => {
+      if (used.has(d.u)) return;
+      used.add(d.u);
+      queue.push(d);
+    });
+    shuffled(sightDistractBlocks(realSet)).forEach((d) => {
+      if (used.has(d.u)) return;
+      if (sight.isSubstrOf(word, d.u)) return;
+      used.add(d.u);
+      queue.push(d);
+    });
+    const pool = queue;
     let room = Math.max(0, 30 - descs.reduce((n, u) => n + u.u.length, 0)); // 和普通模式一致：总字母封顶 30
     let need = lv * descs.length;
     for (let i = 0; i < pool.length && need > 0 && room > 0; i++) {
@@ -1863,6 +1882,7 @@ function update(dt) {
   // 同一道理：辨音页「等分包就绪再播」的定时器也只属于 minpair
   if (mpSpeakTimer && state !== 'minpair') cancelMpSpeak();
   if (state === 'dotMode') { updateDot(dt); return; }
+  if (state === 'ballMode') { updateBall(dt); updateBallPops(); return; }
   if (state !== 'playing' || !groupActive) return;
   const speed = speedForLevel(groupLevel);
   const remaining = [];
@@ -1961,6 +1981,659 @@ function drawLetter(l) {
 // 超时未清空或点错累计耗尽生命即失败；点错一次扣 1 生命。
 
 // 进入字母点点：重置计分/生命，铺屏并开第一个目标
+// ============================================================
+// 字母弹球（ball）
+// 玩法：底部小球由玩家拖方向发射 → 撞左右墙镜面回弹（虚线实时预览落点）
+//       → 撞到已有球后吸附到相邻空格 → 拖一条「相切相邻」的球链，长度达门槛即消
+// 规则：任意相邻球都能连（不要求同字母）；难度决定门槛（简单 2 / 一般 3 / 困难 4）
+// ============================================================
+let ballMinChain = BALL_DEFAULT_CHAIN;
+let ballBalls = [];            // { col, row, ch, x, y }
+let ballOcc = new Set();       // "col,row"
+let ballGeo = null;
+let ballShooter = { x: 0, y: 0 };
+let ballNextCh = 'a';
+let ballAimCol = 3;          // 发射列（球只垂直向上发，左右滑动换列）
+let ballAimX = 0;            // 该列的列心 x（发射点、瞄准竖线都在这条竖线上）
+let ballAim = 0;             // 历史字段：保留 0，不再参与弹道
+let ballAiming = false;
+let ballPreview = null;        // { points, land, hit }
+let ballShot = null;           // 飞行中的球 { points, land, ch, t, dur }
+let ballChain = [];            // 连线路径 [{ col, row, x, y }]
+let ballChaining = false;
+let ballOver = false;
+let ballFlash = '';
+let ballFlashUntil = 0;
+let ballExitBtn = null;
+let ballConfigOpts = [];
+let ballConfigStart = null;
+let ballConfigBack = null;
+let ballDragLast = null;
+let ballAimStart = null;   // 空白处左右滑动的起点（相对调角）
+let ballAimMoved = false;      // 这次瞄准到底滑过没有（只点了一下空白就抬手，不发射）
+let ballChainSticky = false;   // 链没到门槛时保留，允许「点一下第一个球、再点相邻球」续连
+let ballPops = [];             // 消除动画：[{ x, y, ch, start, dur }]
+let ballCombo = 0;             // 连击：连续几次落子都有消；断了归零，分数按 1/2/4/8 倍递增
+
+function ballKey(c, r) { return c + ',' + r; }
+function ballRandCh() { return LETTERS[Math.floor(Math.random() * LETTERS.length)].toLowerCase(); }
+
+// 棋盘几何：列数固定，半径按屏宽反算并封顶；行数按可用高度算
+function ballLayout() {
+  const cols = BALL_COLS;
+  const topLimit = 150 + SAFE_TOP;
+  const bottom = H - 152 - SAFE_BOTTOM;
+  let r = Math.min(BALL_RADIUS_MAX, (W - 24) / (cols * 2));   // 网格：列距 2r
+  r = Math.max(11, Math.floor(r));
+  const gridW = (cols - 1) * 2 * r + 2 * r;
+  const left = Math.round((W - gridW) / 2);
+  const rows = Math.max(5, Math.floor((bottom - topLimit - 2 * r) / (2 * r)) + 1);
+  ballGeo = { cols: cols, rows: rows, r: r, left: left, bottom: bottom };
+  ballShooter = { x: Math.round(W / 2), y: Math.round(H - 52 - SAFE_BOTTOM) };
+  if (ballAimCol < 0 || ballAimCol > cols - 1) ballAimCol = Math.floor(cols / 2);
+  ballAim = 0;
+  ballAimX = ballColX(ballAimCol);
+}
+
+// 某一列的列心 x（垂直弹道就沿这条竖线上去）
+function ballColX(col) {
+  if (!ballGeo) return Math.round(W / 2);
+  return ballLib.cellCenter(col, 0, ballGeo).x;
+}
+
+function ballAdd(col, row, ch) {
+  const p = ballLib.cellCenter(col, row, ballGeo);
+  const b = { col: col, row: row, ch: ch, x: p.x, y: p.y };
+  ballBalls.push(b);
+  ballOcc.add(ballKey(col, row));
+  return b;
+}
+
+function ballRemoveOne(b) {
+  ballBalls = ballBalls.filter((x) => x !== b);
+  ballOcc.delete(ballKey(b.col, b.row));
+}
+
+function ballMsg(text, ms) {
+  ballFlash = text;
+  ballFlashUntil = nowMs() + (ms || 1200);
+  markDirty();
+}
+
+// ---------------- 消除动画 ----------------
+// 球不是「啪」一下消失：先胀一下再缩没 + 一圈冲击环，字母跟着球缩掉。
+// 每个球记一个 start，靠 nowMs() 推进，掉帧也不会错位。
+const BALL_POP_MS = 360;
+function ballPopAdd(b) {
+  ballPops.push({ x: b.x, y: b.y, ch: b.ch, start: nowMs(), dur: BALL_POP_MS });
+  markDirty();
+}
+
+// 清掉播完的；只要还有在播就持续请求重绘（渲染循环只在 needsDraw 时才画）
+function updateBallPops() {
+  if (!ballPops.length) return;
+  const t = nowMs();
+  const keep = [];
+  for (let i = 0; i < ballPops.length; i++) {
+    if (t - ballPops[i].start < ballPops[i].dur) keep.push(ballPops[i]);
+  }
+  ballPops = keep;
+  markDirty();
+}
+
+function ballDrawPops(ctx) {
+  if (!ballPops.length) return;
+  const t = nowMs();
+  const r = ballGeo ? ballGeo.r : 20;
+  for (let i = 0; i < ballPops.length; i++) {
+    const p = ballPops[i];
+    let k = (t - p.start) / p.dur;
+    if (k < 0) k = 0;
+    if (k > 1) k = 1;
+    const shrink = 1 - k * k;
+    let rad = r * (0.5 + 0.5 * shrink);
+    if (k < 0.2) rad = r * (1 + (0.2 - k) * 0.9);   // 起手先胀一下
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - k * 1.1);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(1, rad), 0, Math.PI * 2);
+    ctx.fillStyle = tone(inkCard('#ffe1b8'));
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = tone(inkKey('#ff7a18'));
+    ctx.stroke();
+    if (rad > r * 0.55) {
+      ctx.fillStyle = tone(inkText('#5a2d00'));
+      ctx.font = Math.round(rad * 1.05) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.ch, p.x, p.y + 1);
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r * (1 + k * 1.1), 0, Math.PI * 2);
+    ctx.globalAlpha = Math.max(0, 0.5 * (1 - k));
+    ctx.lineWidth = Math.max(0.5, 3 * (1 - k));
+    ctx.strokeStyle = tone(inkKey('#ff7a18'));
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// 给开局铺块选字母：尽量不跟左/下/左上/右上邻居差 1，避免开局就成线
+function ballPickSafeCh(col, row) {
+  const dirs = [[-1, 0], [0, 1], [-1, 1], [1, 1]];   // 左、上一行、左上、右上（铺球是自上而下、自左而右）
+  for (let t = 0; t < 12; t++) {
+    const ch = ballRandCh();
+    let bad = false;
+    for (let k = 0; k < dirs.length; k++) {
+      const nb = ballAtCell(col + dirs[k][0], row + dirs[k][1]);
+      if (nb && Math.abs(ballOrdDiff(nb, { ch: ch })) === 1) { bad = true; break; }
+    }
+    if (!bad) return ch;
+  }
+  return ballRandCh();
+}
+
+function startBall() {
+  if (groupTimer) clearTimeout(groupTimer);
+  score = 0;
+  sessionStartMs = nowMs();
+  sessionHits = 0;
+  sessionMisses = 0;
+  sessionPrevScore = lastDotScore;
+  sessionRecorded = false;
+  lives = MAX_LIVES;
+  lastMode = 'ball';
+  ballOver = false;
+  ballBalls = [];
+  ballOcc = new Set();
+  ballChain = [];
+  ballChaining = false;
+  ballAiming = false;
+  ballShot = null;
+  ballPreview = null;
+  ballAim = 0;
+  ballFlash = '';
+  ballFlashUntil = 0;
+  ballDragLast = null;
+  ballAimStart = null;
+  ballAimMoved = false;
+  ballChainSticky = false;
+  ballPops = [];
+  ballCombo = 0;
+  ballAimCol = -1;   // 交给 ballLayout 归位到中间列
+  ballLayout();
+  ballUpdatePreview();
+  // 开局从顶部往下铺一段实心块（约半屏高）：块里不留空洞，一行一行排满。
+  // 铺球时避开「跟旁边那颗正好差 1」的字母，免得一开局就挂着一堆现成的顺序线。
+  const fillRows = Math.max(3, Math.round(ballGeo.rows * 0.5));
+  for (let i = 0; i < fillRows; i++) {
+    const row = ballGeo.rows - 1 - i;
+    for (let col = 0; col < ballGeo.cols; col++) {
+      ballAdd(col, row, ballPickSafeCh(col, row));
+    }
+  }
+  ballNextCh = ballRandCh();
+  state = 'ballMode';
+  ballUpdatePreview();
+  markDirty();
+}
+
+function enterBallConfig() {
+  state = 'ballConfig';
+  markDirty();
+}
+
+// 弹道预览：与真发射共用 ballLib.simulate，保证「指哪落哪」
+// 竖直弹道的落点：沿这一列从底部往上走，撞到第一颗实心球就停在它下面一格；
+// 整列都没球就一路顶到最上端（最顶行）。底部已经被占死则这一列塞不进。
+function ballColumnLand(col) {
+  if (!ballGeo) return null;
+  const rows = ballGeo.rows;
+  for (let row = 0; row < rows; row++) {
+    if (ballAtCell(col, row)) {
+      if (row === 0) return null;
+      const up = ballLib.cellCenter(col, row - 1, ballGeo);
+      return { col: col, row: row - 1, x: up.x, y: up.y };
+    }
+  }
+  const top = ballLib.cellCenter(col, rows - 1, ballGeo);
+  return { col: col, row: rows - 1, x: top.x, y: top.y };
+}
+function ballUpdatePreview() {
+  if (!ballGeo) return null;
+  const x0 = ballAimX;
+  const y0 = ballShooter.y - ballGeo.r * 1.2;
+  const land = ballColumnLand(ballAimCol);
+  const points = [{ x: x0, y: y0 }];
+  if (land) points.push({ x: land.x, y: land.y });
+  ballPreview = points.length > 1
+    ? { points: points, land: land, bounces: 0, angle: 0 }
+    : null;
+  return ballPreview;
+}
+
+// 全屏左右滑动换列：手指横向走到哪一列，发射点就挪到那一列列心（球永远垂直向上发）
+function ballDragAim(px) {
+  if (!ballGeo) return;
+  const step = ballGeo.r * 2;
+  const x0 = ballGeo.left + ballGeo.r;
+  let col = Math.round((px - x0) / step);
+  if (col < 0) col = 0;
+  if (col > ballGeo.cols - 1) col = ballGeo.cols - 1;
+  ballAimMoved = true;
+  if (col === ballAimCol) { markDirty(); return; }
+  ballAimCol = col;
+  ballAimX = ballColX(col);
+  ballUpdatePreview();
+  markDirty();
+}
+
+function ballFire() {
+  if (ballShot) return;
+  ballChain = [];
+  ballChainSticky = false;
+  ballChaining = false;
+  if (!ballPreview) ballUpdatePreview();
+  const res = ballPreview;
+  if (!res || !res.land) { ballMsg('这一列落不下，往旁边挪一列'); return; }
+  ballShot = {
+    points: res.points,
+    land: res.land,
+    ch: ballNextCh,
+    t: 0,
+    dur: Math.max(180, res.points.length * 10)
+  };
+  ballAiming = false;
+  ballPreview = null;
+  markDirty();
+}
+
+// 飞行推进：走完折线后落到 land，之后立刻给下一颗球
+function updateBall(dt) {
+  if (!ballShot) return;
+  ballShot.t += dt;
+  if (ballShot.t < ballShot.dur) return;
+  const shot = ballShot;
+  ballShot = null;
+  const land = shot.land;
+  if (!land) { ballNextCh = ballRandCh(); return; }
+  const b = ballAdd(land.col, land.row, shot.ch);
+  ballNextCh = ballRandCh();
+  // 落子结算：看落点这颗能连成几条字母顺序线，够门槛就自动消
+  const cleared = ballAutoClear(land.col, land.row);
+  if (cleared > 0) { markDirty(); return; }
+  ballCombo = 0;   // 这一发没消，连击断掉
+  // 失败判定：球落到最底行（压到发射器门口）即结束
+  if (land.row <= 0) {
+    ballOver = true;
+    lives = 0;
+    endGame();
+    return;
+  }
+  if (b) { /* 新球已就位 */ }
+  ballUpdatePreview();
+  markDirty();
+}
+
+function ballCellAt(px, py, tolScale) {
+  // 按球的真实坐标找最近的一颗，而不是先找格心再比对：
+  // 手指压在球上大概率会偏出球心几像素，阈值卡太紧会让「明明按在球上」被判成空白（于是变成了调方向，链根本没起来）
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < ballBalls.length; i++) {
+    const b = ballBalls[i];
+    const dx = px - b.x;
+    const dy = py - b.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  if (!best) return null;
+  const tol = ballGeo.r * (tolScale === undefined ? 1.2 : tolScale);
+  if (bestD > tol) return null;
+  return { col: best.col, row: best.row, x: best.x, y: best.y, d: bestD };
+}
+
+// ---------------- 自动消除 ----------------
+// 判据：字母相同（不分大小写）+ 逻辑格相切相邻 → 连成一个块；
+// 块大小达到门槛就整块消掉，然后**递归**再扫一遍全盘（消除后仍可能留下达标的块），直到没有为止。
+// 字母的自然顺序：a→b→c…（相邻两球的字母序号必须正好差 1，方向要一路保持一致）
+function ballLetterOrd(x) {
+  return String(x.ch).toLowerCase().charCodeAt(0) - 96;
+}
+
+function ballOrdDiff(x, y) {
+  return ballLetterOrd(y) - ballLetterOrd(x);
+}
+
+// 四个「直线轴」：水平 / 垂直 / 主对角 / 副对角（每轴双向延伸）
+const BALL_AXES = [[1, 0], [0, 1], [1, 1], [1, -1]];
+
+function ballAtCell(col, row) {
+  for (let i = 0; i < ballBalls.length; i++) {
+    const b = ballBalls[i];
+    if (b.col === col && b.row === row) return b;
+  }
+  return null;
+}
+
+// 消除判据 = 「字母按自然顺序连成一条线」：
+// 沿某个轴一格一格挨着看，相邻两球的字母必须正好差 1（a-b-c 或 c-b-a 都行），
+// 而且整条线必须一路递增或一路递减（a-b-a 这种走回头路的断掉）。
+// 线长达到门槛就整条消。字母不相邻（a-c）、重复（b-b）、乱序（b-a-c）都不算。
+// 八个方向（米字），两两成对：0↔1 横、2↔3 竖、4↔5 主对角、6↔7 副对角
+const BALL_DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+
+// 单条射线：从落点沿一个方向直走，每步字母必须跟上一颗正好差 1，且一路同向（要么一路加、要么一路减）。
+// 返回 { list: [...], sign: +1|-1|0 }，list 不含落点本身。
+function ballRay(from, dc, dr) {
+  const list = [];
+  let sign = 0;
+  let prev = from;
+  let c = from.col + dc;
+  let r = from.row + dr;
+  for (;;) {
+    const n = ballAtCell(c, r);
+    if (!n) break;
+    const d = ballOrdDiff(prev, n);
+    if (Math.abs(d) !== 1) break;   // 差 0（重复）或跳号，射线到此为止
+    const sg = d > 0 ? 1 : -1;
+    if (sign === 0) sign = sg;
+    else if (sg !== sign) break;    // 方向掉头，也停
+    list.push(n);
+    prev = n;
+    c += dc;
+    r += dr;
+  }
+  return { list: list, sign: sign };
+}
+
+// 消除判据：落点往 8 个方向各算一条最长顺序射线，再合并这 8 条的关系——
+// 同一条轴上两条射线方向相反（左 a、右 c，落点 b）才能拼成一整条 a-b-c；
+// 方向相同（左右都是 a）拼不成一条，就各自跟落点成线判断。达门槛的球全收进消除集合。
+function ballLinesThrough(from) {
+  const need = Math.max(2, ballMinChain);
+  const put = new Map();
+  const add = (arr) => {
+    if (arr.length < need) return;
+    arr.forEach((b) => put.set(ballKey(b.col, b.row), b));
+  };
+  for (let k = 0; k < BALL_DIRS8.length; k += 2) {
+    const a = ballRay(from, BALL_DIRS8[k][0], BALL_DIRS8[k][1]);
+    const b = ballRay(from, BALL_DIRS8[k + 1][0], BALL_DIRS8[k + 1][1]);
+    if (a.list.length && b.list.length && a.sign !== b.sign) {
+      add(b.list.slice().reverse().concat([from], a.list));   // 反方向 → 合成一条
+    } else {
+      if (a.list.length) add([from].concat(a.list));
+      if (b.list.length) add([from].concat(b.list));
+    }
+  }
+  const out = [];
+  put.forEach((b) => out.push(b));
+  return out;
+}
+
+function ballClearGroup(group) {
+  const need = Math.max(2, ballMinChain);
+  if (!group || group.length < need) return 0;
+  const n = group.length;
+  group.forEach((b) => {
+    ballPopAdd(b);          // 先起飞消失动画，再从盘面摘掉
+    ballRemoveOne(b);
+  });
+  // 连击：连续落子都成消就翻倍（x1 → x2 → x4 → x8 封顶），断了归零
+  ballCombo = Math.min(ballCombo + 1, 4);
+  const mult = Math.pow(2, ballCombo - 1);
+  const perBall = n >= need + 2 ? 3 : 2;   // 块越大单价越高
+  const gain = n * perBall * mult;
+  score += gain;
+  sessionHits += 1;
+  scoreBumpTimer = 250;
+  if (score > dotBest) dotBest = progress.touchLetterBest('dot', score);
+  ballMsg('消 ' + n + ' 个 +' + gain + (mult > 1 ? '（连击 x' + mult + '）' : ''), 900);
+  ballUpdatePreview();
+  markDirty();
+  return n;
+}
+
+// 落子结算：只看落点这颗能连成几条字母顺序线
+// 落子结算：只看落点这颗能连成的字母顺序线，成线且达标就消（不做全盘扫）
+function ballAutoClear(col, row) {
+  const first = ballBalls.find((b) => b.col === col && b.row === row);
+  if (!first) return 0;
+  const g = ballLinesThrough(first);
+  if (!g.length) return 0;
+  return ballClearGroup(g);
+}
+
+// ---------------- 触摸：全屏左右滑动调方向，松手发射 ----------------
+function ballOnDown(px, py) {
+  if (ballOver) return;
+  if (ballExitBtn && hit(ballExitBtn, px, py)) { stopAllAudio(); state = 'confirmExit'; return; }
+  if (ballShot) return;
+  // 屏幕任意位置按下都进入瞄准：左右滑动调整方向（球和空白都一样，不区分）
+  ballAiming = true;
+  ballAimStart = { x: px };
+  markDirty();
+}
+
+function ballOnMove(px, py) {
+  if (!ballAiming) return;
+  ballDragAim(px);
+}
+
+function ballOnUp() {
+  if (!ballAiming) return;
+  ballAiming = false;
+  ballAimStart = null;
+  ballFire();   // 手指离开屏幕 = 发射
+  markDirty();
+}
+// ---------------- 绘制 ----------------
+function drawBall() {
+  ctx.fillStyle = tone(bgGrad);
+  ctx.fillRect(0, 0, W, H);
+  const r = ballGeo.r;
+
+  // 空位淡圈：让孩子看得出球该落在哪
+  ctx.strokeStyle = tone('rgba(160,106,51,0.18)');
+  ctx.lineWidth = 1;
+  for (let c = 0; c < ballGeo.cols; c++) {
+    for (let k = 0; k < ballGeo.rows; k++) {
+      if (ballOcc.has(ballKey(c, k))) continue;
+      const p = ballLib.cellCenter(c, k, ballGeo);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 0.86, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // 已有球
+  for (const b of ballBalls) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r * 0.94, 0, Math.PI * 2);
+    ctx.fillStyle = tone(inkCard('#ffcf87'));
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = tone('rgba(176,110,40,0.45)');
+    ctx.stroke();
+    ctx.fillStyle = tone(inkText('#5a2d00'));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = Math.round(r * 1.05) + 'px sans-serif';
+    ctx.fillText(b.ch, b.x, b.y + 1);
+  }
+
+  ballDrawPops(ctx);
+
+  // 连线高亮：球心连线 + 选中圈
+  if (ballChain.length) {
+    ctx.strokeStyle = tone(inkKey('#ff7a18'));
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ballChain.forEach((c, i) => {
+      if (i === 0) ctx.moveTo(c.x, c.y);
+      else ctx.lineTo(c.x, c.y);
+    });
+    ctx.stroke();
+    ballChain.forEach((c) => {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.99, 0, Math.PI * 2);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+  }
+
+  // 发射虚线 + 落点虚影
+  if (ballPreview && ballPreview.points && ballPreview.points.length > 1) {
+    ctx.save();
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = tone('rgba(255,122,24,0.9)');
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ballPreview.points.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+    ctx.restore();
+    if (ballPreview.land) {
+      ctx.beginPath();
+      ctx.arc(ballPreview.land.x, ballPreview.land.y, r * 0.92, 0, Math.PI * 2);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = tone(inkKey('#ff7a18'));
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // 飞行中的球
+  if (ballShot) {
+    const pts = ballShot.points;
+    const idx = Math.min(pts.length - 1, Math.floor((ballShot.t / ballShot.dur) * (pts.length - 1)));
+    const p = pts[idx];
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r * 0.92, 0, Math.PI * 2);
+    ctx.fillStyle = tone(inkCard('#ffb457'));
+    ctx.fill();
+    ctx.fillStyle = tone(inkText('#5a2d00'));
+    ctx.font = Math.round(r * 1.05) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ballShot.ch, p.x, p.y + 1);
+  }
+
+  // 发射器：圆形炮口 + 待发字
+  ctx.beginPath();
+  ctx.arc(ballAimX, ballShooter.y, r * 1.12, 0, Math.PI * 2);
+  ctx.fillStyle = tone('rgba(255,255,255,0.9)');
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = tone(inkKey('#ff7a18'));
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(ballAimX, ballShooter.y, r * 0.86, 0, Math.PI * 2);
+  ctx.fillStyle = tone(inkCard('#ffcf87'));
+  ctx.fill();
+  ctx.fillStyle = tone(inkText('#5a2d00'));
+  ctx.font = Math.round(r * 1.05) + 'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(ballNextCh, ballAimX, ballShooter.y + 1);
+  // 瞄准杆（没在拖时指向当前角度）
+  ctx.beginPath();
+  ctx.moveTo(ballAimX, ballShooter.y - r * 1.1);
+  ctx.lineTo(ballAimX, ballShooter.y - r * 1.1 - r * 2.4);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = tone('rgba(255,122,24,0.45)');
+  ctx.stroke();
+
+  // HUD：得分 / 生命 / 门槛 / 退出
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const bump = scoreBumpTimer > 0 ? 1.22 : 1;
+  ctx.save();
+  ctx.translate(W / 2, 40 + SAFE_TOP);
+  ctx.scale(bump, bump);
+  ctx.fillStyle = tone(inkText('#ff7a18'));
+  ctx.font = '36px sans-serif';
+  ctx.fillText('得分 ' + score, 0, 0);
+  ctx.restore();
+  drawHearts(W / 2, 76 + SAFE_TOP, lives);
+  if (ballCombo >= 2) {
+    ctx.fillStyle = tone(inkKey('#ff7a18'));
+    ctx.font = '22px sans-serif';
+    ctx.fillText('连击 x' + Math.pow(2, ballCombo - 1), W - 62, 42 + SAFE_TOP);
+  }
+  ctx.fillStyle = tone(inkSub('#a06a33'));
+  ctx.font = '18px sans-serif';
+  const needTxt = Math.max(2, ballMinChain);
+  ctx.fillText('左右滑换列 · 松手发射 · 字母顺序连 ' + needTxt + ' 个自动消', W / 2, 104 + SAFE_TOP);
+  if (ballFlash && nowMs() < ballFlashUntil) {
+    ctx.fillStyle = tone(inkTitle('#5a2d00'));
+    ctx.font = '20px sans-serif';
+    ctx.fillText(ballFlash, W / 2, 128 + SAFE_TOP);
+  }
+
+  ballExitBtn = { x: 20, y: 16 + SAFE_TOP, w: 84, h: 44 };
+  ctx.fillStyle = tone('rgba(255,255,255,0.85)');
+  roundRectPath(ctx, ballExitBtn.x, ballExitBtn.y, ballExitBtn.w, ballExitBtn.h, 22);
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = tone('rgba(192,57,43,0.5)');
+  roundRectPath(ctx, ballExitBtn.x, ballExitBtn.y, ballExitBtn.w, ballExitBtn.h, 22);
+  ctx.stroke();
+  ctx.fillStyle = tone(inkText('#c0392b'));
+  ctx.font = '24px sans-serif';
+  ctx.fillText('退出', ballExitBtn.x + ballExitBtn.w / 2, ballExitBtn.y + ballExitBtn.h / 2 + 1);
+}
+
+// 二级页：难度（连几个才消）
+function drawBallConfig() {
+  ctx.fillStyle = tone(bgGrad);
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ballConfigBack = { x: 14, y: 14 + SAFE_TOP, w: 52, h: 40 };
+  drawBackButton(ballConfigBack);
+
+  ctx.fillStyle = tone(inkTitle('#5a2d00'));
+  ctx.font = '' + TYPE_T1 + 'px sans-serif';
+  ctx.fillText('字母弹球', W / 2, TITLE_Y);
+  ctx.fillStyle = tone(inkSub('#a06a33'));
+  ctx.font = TYPE_T2 + 'px sans-serif';
+  ctx.fillText('拖方向发射，连相邻球消行', W / 2, SUB_Y);
+
+  const cardW = Math.min(360, W - 80);
+  const opts = [
+    { n: 2, title: '简单', sub: '字母顺序连 2 个自动消' },
+    { n: 3, title: '一般', sub: '字母顺序连 3 个自动消' },
+    { n: 4, title: '困难', sub: '字母顺序连 4 个自动消' }
+  ];
+  ballConfigOpts = [];
+  const gGap = 14, mW = (cardW - gGap) / 2, mH = 76;
+  const gx = W / 2 - cardW / 2;
+  const gy = Math.max(H * 0.235, SUB_Y + 52);
+  const titleFs = Math.min(CARD_TITLE_SM, mH * 0.42);
+  opts.forEach((o, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const rect = { x: gx + col * (mW + gGap), y: gy + row * (mH + gGap), w: mW, h: mH };
+    ballConfigOpts.push({ rect: rect, n: o.n });
+    drawSelectCard(rect, o.title, o.sub, ballMinChain === o.n, titleFs);
+  });
+
+  const btnY = gy + 2 * (mH + gGap) + 20;
+  ballConfigStart = { x: W / 2 - cardW / 2, y: btnY, w: cardW, h: 58 };
+  ctx.fillStyle = tone(inkKey('#ff7a18'));
+  roundRectPath(ctx, ballConfigStart.x, ballConfigStart.y, ballConfigStart.w, ballConfigStart.h, 16);
+  ctx.fill();
+  ctx.fillStyle = tone(inkKeyText('#ffffff'));
+  ctx.font = '30px sans-serif';
+  ctx.fillText('开始', ballConfigStart.x + ballConfigStart.w / 2, ballConfigStart.y + ballConfigStart.h / 2);
+}
+
 function startDot() {
   if (groupTimer) clearTimeout(groupTimer);
   score = 0;
@@ -2625,9 +3298,11 @@ function drawNav() {
     y += labelH;
   }
 
+  // 找字母两卡：字母点点（限时清屏，进 dotConfig 选单局时长）+ 字母弹球（连消）
+  // 「字母掉落」已下架：卡片撤掉，代码保留不删，历史成绩仍按 drop 记
   const findModes = [
-    { key: 'drop', title: '字母掉落', sub: '抢点', enabled: FIND_LETTER_ENABLED },
-    { key: 'dot', title: '字母点点', sub: '清屏', enabled: FIND_LETTER_ENABLED }
+    { key: 'dot', title: '字母点点', sub: '限时清屏', enabled: FIND_LETTER_ENABLED },
+    { key: 'ball', title: '字母弹球', sub: '连消', enabled: FIND_LETTER_ENABLED }
   ];
 
   navCards = [];
@@ -5879,13 +6554,24 @@ function drawLexicon() {
     ctx.fillStyle = tone(inkText('#2e7d32'));
     ctx.fillText(it.en, rowLeft, cyRow - 20);
 
-    // 第二行：中文释义
+    // 第二行：音标 + 中文释义（音标在前，小一号的灰字；中文紧接在后面，宽不够先缩中文）
+    const ipa = IPA[String(it.en).toLowerCase()] || '';
+    let cnX = rowLeft;
+    if (ipa) {
+      const ipaFont = Math.floor(Math.min(13, W * 0.034));
+      ctx.font = ipaFont + 'px sans-serif';
+      ctx.fillStyle = tone(inkSubSoft('#b99274'));
+      const ipaW = measureTextCached(ipa);
+      ctx.fillText(ipa, rowLeft, cyRow + 5);
+      cnX = rowLeft + ipaW + 8;
+    }
     ctx.fillStyle = tone(inkSub('#8a5a2b'));
     ctx.font = Math.floor(Math.min(15, W * 0.039)) + 'px sans-serif';
     let cn = it.cn || '—';
-    while (cn.length > 1 && measureTextCached(cn) > maxW) cn = cn.slice(0, -1);
+    const cnMax = Math.max(48, listTextRight - cnX);
+    while (cn.length > 1 && measureTextCached(cn) > cnMax) cn = cn.slice(0, -1);
     if (cn !== (it.cn || '—')) cn = cn.slice(0, -1) + '…';
-    ctx.fillText(cn, rowLeft, cyRow + 5);
+    ctx.fillText(cn, cnX, cyRow + 5);
 
     // 第三行：出处（年级 + 单元英文标题）。原来年级单挂在喇叭边，现在右边让给了
     // 「例句」药丸，两者并成一句「三上 · Unit 1」更整齐，放不下就在这一行跑马灯。
@@ -7435,7 +8121,9 @@ function draw() {
   if (state === 'nav') drawNav();
   else if (state === 'playing') drawPlaying();
   else if (state === 'dotMode') drawDot();
-  else if (state === 'confirmExit') { if (lastMode === 'dot') drawDot(); else drawPlaying(); drawExitConfirm(); }
+  else if (state === 'ballMode') drawBall();
+  else if (state === 'ballConfig') drawBallConfig();
+  else if (state === 'confirmExit') { if (lastMode === 'dot') drawDot(); else if (lastMode === 'ball') drawBall(); else drawPlaying(); drawExitConfirm(); }
   else if (state === 'gameover') drawGameOver();
   else if (state === 'grade') drawGrade();
   else if (state === 'loading') drawLoading();
@@ -8311,8 +8999,8 @@ function handleTouchStart(e) {
       if (!hit(c.rect, px, cy)) continue;
       // 「复习 N」pill 排在 today 之前，所以先命中它；复习结束回首页（reviewFrom='nav'）
       if (c.key === 'review') { startReviewWrong('nav'); return; }
-      if (c.key === 'drop') { if (FIND_LETTER_ENABLED) startGame(); return; }
       if (c.key === 'dot') { if (FIND_LETTER_ENABLED) enterDotConfig(); return; }
+      if (c.key === 'ball') { if (FIND_LETTER_ENABLED) enterBallConfig(); return; }
       if (c.key === 'unit') {
         if (c.locked) { showWxPromo(c.id === '__minpair' ? 'minpair' : 'book'); return; }
         navPendingCard = { id: c.id }; return;
@@ -8599,7 +9287,11 @@ function handleTouchStart(e) {
   } else if (state === 'gameover') {
     if (hit(backBtn, px, py)) { stopAllAudio(); state = 'nav'; return; }
     if (gameoverReviewBtn && hit(gameoverReviewBtn, px, py)) { startReviewWrong(); return; }
-    if (hit(restartBtn, px, py)) { if (lastMode === 'dot') startDot(); else startGame(); }
+    if (hit(restartBtn, px, py)) {
+      if (lastMode === 'ball') startBall();
+      else if (lastMode === 'dot') startDot();
+      else startGame();
+    }
   } else if (state === 'minpair') {
     if (hit(mpBackBtn, px, py)) { stopAllAudio(); state = 'nav'; navScrollY = 0; markDirty(); return; }
     if (hit(mpReplayBtn, px, py)) { speakWord(mpAnswer, mpAnswerGrade || mpGrade); return; }
@@ -8656,13 +9348,23 @@ function handleTouchStart(e) {
   } else if (state === 'playing') {
     if (hit(exitBtn, px, py)) { stopAllAudio(); state = 'confirmExit'; return; } // 发起退出 -> 弹框确认（先静音，别让字母第二遍念在弹框上）
     onTapLetter(px, py);
+  } else if (state === 'ballMode') {
+    ballOnDown(px, py);
+  } else if (state === 'ballConfig') {
+    if (ballConfigBack && hit(ballConfigBack, px, py)) { state = 'nav'; return; }
+    if (ballConfigOpts) {
+      for (const o of ballConfigOpts) {
+        if (hit(o.rect, px, py)) { ballMinChain = o.n; markDirty(); return; }
+      }
+    }
+    if (ballConfigStart && hit(ballConfigStart, px, py)) { startBall(); return; }
   } else if (state === 'dotMode') {
     if (hit(dotExitBtn, px, py)) { stopAllAudio(); state = 'confirmExit'; return; } // 发起退出 -> 弹框确认（同上，先静音）
     onTapDot(px, py);
   } else if (state === 'confirmExit') {
     if (hit(exitConfirmBtn, px, py)) {
       // 确定退出：保存最高分与上次得分，返回导航页（不进结算页，但数据保持连续）
-      if (lastMode === 'dot') {
+      if (lastMode === 'dot' || lastMode === 'ball') {
         dotBest = progress.touchLetterBest('dot', score);
         lastDotScore = score;
       } else {
@@ -8674,7 +9376,7 @@ function handleTouchStart(e) {
     }
     if (hit(exitCancelBtn, px, py)) {
       // 继续游戏：解除暂停（恢复到对应玩法）
-      state = (lastMode === 'dot') ? 'dotMode' : 'playing';
+      state = (lastMode === 'dot') ? 'dotMode' : (lastMode === 'ball' ? 'ballMode' : 'playing');
       lastTime = nowMs();
       // 修复死锁：掉落玩法在「本组清空→定时器开下一组」的窗口内退出时，
       // 定时器回调若在 confirmExit 状态下触发会被 state 判断吞掉，回来后 groupActive=false
@@ -8710,10 +9412,11 @@ function handleTouchStart(e) {
 adapter.onTouchStart(handleTouchStart);
 
 // 列表上下拖动滚动（grade / chapter / wordList 三个状态生效）
-adapter.onTouchMove((e) => {
+const handleTouchMove = (e) => {
   const pMove = getPoint(e);
   if (pMove) sampleScroll(pMove.y);    // 给抬手惯性攒速度样本
   markDirty();   // 滚动 / 连线 / 拖动都会改画面，下一帧重绘
+  if (state === 'ballMode') { const pb = getPoint(e); if (pb) ballOnMove(pb.x, pb.y); lastTouchY = null; return; }
   // 字母连连：拖动经过相邻格子时延长连线路径
   if (state === 'link') {
     // 释义列表滚动优先：手指上下拖时把剩余中文滑进可视区
@@ -8820,10 +9523,12 @@ adapter.onTouchMove((e) => {
     }
   }
   lastTouchY = p.y;
-});
+};
+adapter.onTouchMove(handleTouchMove);
 
 function handleTouchEnd() {
   markDirty();   // 抬手后可能结算连线 / 进入下一页，静态页也要重绘一次
+  if (state === 'ballMode') { ballOnUp(); markDirty(); }
   // 抬手带着速度就让它再滑一段（惯性）；轻点没有位移样本，v≈0 直接跳过
   const vEnd = takeScrollVelocity();
   if (lastScrollKind) {
@@ -9469,6 +10174,63 @@ if (typeof module !== 'undefined') {
       startSightSpell: startSightSpell,
       // 字母点点：铺一屏并返回网格形态，供 tools/check_dot.js 校验密度与命中区
       dotStart: function (sec) { dotTimeSel = sec || 30000; startDot(); },
+      // ---- 字母弹球（ball）自检钩子 ----
+      ballStart: function (chain) { ballMinChain = chain || BALL_DEFAULT_CHAIN; startBall(); return state; },
+      ballState: function () {
+        return {
+          state: state, cols: ballGeo ? ballGeo.cols : 0, rows: ballGeo ? ballGeo.rows : 0,
+          r: ballGeo ? ballGeo.r : 0, left: ballGeo ? ballGeo.left : 0, bottom: ballGeo ? ballGeo.bottom : 0,
+          shooter: { x: ballShooter.x, y: ballShooter.y },
+          minChain: ballMinChain, score: score, next: ballNextCh,
+          balls: ballBalls.map((b) => ({ col: b.col, row: b.row, ch: b.ch, x: b.x, y: b.y })),
+          preview: ballPreview ? { land: ballPreview.land, hit: !!ballPreview.hit, n: ballPreview.points.length, points: ballPreview.points } : null
+        };
+      },
+      ballClearBoard: function () { ballBalls = []; ballOcc = new Set(); ballUpdatePreview(); },
+      ballPut: function (list) {
+        (list || []).forEach((it) => ballAdd(it[0], it[1], it[2] || "a"));
+        ballUpdatePreview();
+      },
+      ballAimColSet: function (col) {
+        if (!ballGeo) return ballAimCol;
+        let c = Math.round(Number(col));
+        if (c < 0) c = 0;
+        if (c > ballGeo.cols - 1) c = ballGeo.cols - 1;
+        ballAimCol = c;
+        ballAimX = ballColX(c);
+        ballUpdatePreview();
+        return ballAimCol;
+      },
+      // 兼容旧用例：现在只按列瞄准，角度参数不再有意义
+      ballAimDeg: function () { ballUpdatePreview(); return ballPreview; },
+      ballTouch: function (x, y) { ballOnDown(x, y); return { col: ballAimCol, aiming: ballAiming, chaining: ballChaining }; },
+      ballTouchMove: function (x, y) { ballOnMove(x, y); return ballAimCol; },
+      ballTouchUp: function () { ballOnUp(); return { col: ballAimCol, aiming: ballAiming, chaining: ballChaining, shot: !!ballShot }; },
+      ballAimNow: function () { return ballAimCol; },
+      ballAdvance: function (ms) { updateBall(ms == null ? 999999 : ms); return !!ballShot; },
+      ballFireSettle: function () {
+        ballFire();
+        if (!ballShot) return { fired: false };
+        const land = ballShot.land;
+        updateBall(999999);
+        return { fired: true, land: land, n: ballBalls.length, score: score, state: state };
+      },
+      ballChainJudge: function (list) {
+        // 兼容旧用例：直接对落点做一次自动结算（忽略入参路径）
+        const it = (list && list[0]) || [-1, -1];
+        const before = ballBalls.length;
+        const n = ballAutoClear(it[0], it[1]);
+        return { removed: n, left: ballBalls.length, score: score, before: before };
+      },
+      ballAutoClearAt: function (col, row) { return ballAutoClear(col, row); },
+      ballPopsCount: function () { return ballPops.length; },
+      ballComboNow: function () { return ballCombo; },
+      ballPopsTick: function () { updateBallPops(); return ballPops.length; },
+      ballGroupOf: function (col, row) {
+        const b = ballBalls.find((x) => x.col === col && x.row === row);
+        if (!b) return [];
+        return ballLinesThrough(b).map((x) => [x.col, x.row, x.ch]);
+      },
       dotState: function () {
         const kinds = {};
         for (const l of dotLetters) kinds[l.char] = (kinds[l.char] || 0) + 1;
@@ -9635,7 +10397,9 @@ if (typeof module !== 'undefined') {
       settingsActual: function () { return { volume: settings.volume(), rate: settings.rate(), gap: settings.gapMs(), theme: settings.theme(), eyeCare: settings.eyeCare(), ink: settings.ink() }; },
       // 模拟点击：走真实的命中判定入口（拼单词 → grade、点点 → dotConfig、掉落 → playing）
       tapAt: function (x, y) { handleTouchStart({ touches: [{ clientX: x, clientY: y }] }); },
-      tapUp: function (x, y) { handleTouchEnd({ changedTouches: [{ clientX: x, clientY: y }] }); },
+      tapUp: function (x, y) { handleTouchEnd({ changedTouches: [{ clientX: x, clientY: y }] }); },      touchMoveAt: function (x, y) { handleTouchMove({ touches: [{ clientX: x, clientY: y }] }); },
+      touchStartAt: function (x, y) { handleTouchStart({ touches: [{ clientX: x, clientY: y }] }); },
+      touchEndAt: function (x, y) { handleTouchEnd({ changedTouches: [{ clientX: x, clientY: y }] }); },
       gradeCards: function () { if (state !== 'grade') state = 'grade'; drawGrade(); return gradeCards.map(function (c) { return { id: c.id, enabled: c.enabled, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },
       chapterCards: function () { drawChapter(); return chapterCards.map(function (c) { return { id: c.id, enabled: c.enabled, rect: { x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h } }; }); },
       pendingChapter: function () { return navPendingChapter; },
@@ -9805,6 +10569,7 @@ if (typeof module !== 'undefined') {
         draw();                                   // 刚切过来时按钮矩形还没写，先画一帧
         let btn = null;
         if (state === 'dotConfig') btn = dotConfigBack;
+        else if (state === 'ballConfig') btn = ballConfigBack;
         else if (state === 'progress') btn = progressBackBtn;
         else if (state === 'today') btn = todayBackBtn;
         else if (state === 'audioPack') btn = audioPackBackBtn;
@@ -9834,3 +10599,6 @@ if (typeof module !== 'undefined') {
     }
   };
 }
+
+
+

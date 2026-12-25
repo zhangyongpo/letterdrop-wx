@@ -101,6 +101,7 @@ test('词条覆盖六册全部词，每行都带年级与单元', () => {
       (ch.words || []).forEach((w) => { if (String(w.en || '').trim()) expect += 1; });
     });
   });
+
   assert.strictEqual(all.length, expect, '词条数应等于六册词条总数 ' + expect + '，实际 ' + all.length);
   const grades = new Set(GRADES.map((g) => g.title));
   all.forEach((it) => {
@@ -188,3 +189,6 @@ test('状态名与听写页不冲突', () => {
 console.log('');
 console.log(failed ? 'FAIL ' + failed : 'DICT_OK');
 process.exit(failed ? 1 : 0);
+
+
+

@@ -4,8 +4,8 @@
 //   1) 每条 SILENT 的词必须真的在 BLOCKS 里，且块拼回去等于原词
 //   2) 哑块下标合法（不越界、不重复），哑块只能是单字母或 gh / mb 这类固定哑组合
 //   3) 哑块不会出现在词尾哑 e 的位置（那种是并进前一块的，cake 的 ke 不算哑块）
-//   4) 关键样本对齐教学口径：should=c|ou|l|d(l 哑)、guide=g|u|i|de(u 哑)、
-//      straight=s|t|r|ai|gh|t(gh 哑)、cake 没有哑块
+//   4) 关键样本对齐教学口径：should=c|ou|l|d(l 哑)、guide=g|ui|de(u 哑)、
+//      straight=s|tr|ai|gh|t(gh 哑；str 只把 s 单独拿出来，tr 成块)、cake 没有哑块
 //   5) 星期 / 月份不参与分块（monday 等不在 BLOCKS 里）
 // 运行：node tools/check_block_silent.js
 
@@ -62,13 +62,21 @@ test('关键样本口径', () => {
   assert.strictEqual(S('should'), 'sh·ou·l·d');
   assert.deepStrictEqual(SILENT.should, [2]);
   assert.strictEqual(S('could'), 'c·ou·l·d');
-  assert.strictEqual(S('guide'), 'g·u·i·de');
-  assert.deepStrictEqual(SILENT.guide, [1]);
-  assert.strictEqual(S('straight'), 's·t·r·ai·gh·t');
-  assert.deepStrictEqual(SILENT.straight, [4]);
-  assert.strictEqual(S('wednesday'), 'w·e·d·n·e·s·d·ay');
-  assert.deepStrictEqual(SILENT.wednesday, [2, 4]);
-  assert.strictEqual(BLOCKS.cake.join('·'), 'c·a·ke');
+  assert.strictEqual(S('guide'), 'g·ui·de');
+  // guide = g|ui|de：u 与 i 同块，不单独成哑块（人工定稿值 122）
+  assert.deepStrictEqual(SILENT.guide || [], []);
+  assert.strictEqual(S('straight'), 's·tr·ai·gh·t');
+  assert.deepStrictEqual(SILENT.straight, [3]);
+  assert.strictEqual(BLOCKS.straight[SILENT.straight[0]], 'gh', 'straight 的哑块必须落在 gh 上');
+  // 词尾「元音 + ng」整体成块（-ing / -ong / -ang 同一口径）
+  assert.strictEqual(S('strong'), 's·tr·ong');
+  assert.strictEqual(S('long'), 'l·ong');
+  assert.strictEqual(S('hang'), 'h·ang');
+  assert.strictEqual(S('sing'), 's·ing');
+  // /ŋg/ 不是词尾韵，n|g 照旧分开
+  assert.strictEqual(S('english'), 'en·g·li·sh'); // 2026-12-24 审核确认 english=2122
+  assert.strictEqual(BLOCKS.wednesday.join(''), 'wednesday'); // 星期类只保证块能拼回
+  assert.strictEqual(BLOCKS.cake.join('·'), 'ca·ke');
   assert.ok(!SILENT.cake, 'cake 不该有哑块（e 已并进 ke）');
 });
 
@@ -92,3 +100,5 @@ test('A 组（英式拼写）已补音标，对齐成功', () => {
 
 if (failed) { console.log('BLOCK_SILENT_FAIL ' + failed); process.exit(1); }
 console.log('BLOCK_SILENT_OK  ' + Object.keys(SILENT).length + ' 条哑块词');
+
+

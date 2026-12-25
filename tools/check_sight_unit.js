@@ -119,10 +119,10 @@ test('U4 学习用品这类小单元也有词可练（原来只有 2 条整词�
   console.log('    u4 可练词 ' + n + ' 条：' + list.join(','));
 });
 
-test('纯单字母块词不进单元池（let / in 交给普通拼写）', () => {
+test('全单字母块词也进单元池（let / in 按单元练）', () => {
   const all = [];
   BOOK.chapters.forEach((c) => all.push.apply(all, dbg.sightWordsOfChapter(c.id).map((x) => x.en)));
-  ['let', 'in'].forEach((w) => assert.strictEqual(all.indexOf(w), -1, w + ' 不该进认读池'));
+  ['let', 'in'].forEach((w) => assert.ok(all.indexOf(w) >= 0, w + ' 应进认读池'));
 });
 
 test('没有整词的单元返回空数组', () => {

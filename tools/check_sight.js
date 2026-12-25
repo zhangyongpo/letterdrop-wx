@@ -38,7 +38,7 @@ test('每条认读体都是小写字母、不为空', () => {
 test('块边界下标与实际字母索引一致', () => {
   const steps = { one: ['two'], two: ['another', 'brother', 'mother'], three: ['chocolate', 'cinema', 'scientist'] };
   assert.deepStrictEqual(Array.from(sight.unitStartSet('two')), [1]);
-  assert.deepStrictEqual(Array.from(sight.unitStartSet('another')), [1, 3, 5]);
+  assert.deepStrictEqual(Array.from(sight.unitStartSet('another')), [1, 3]);
   assert.deepStrictEqual(Array.from(sight.unitStartSet('chocolate')), [3, 5, 7]);
   assert.strictEqual(sight.unitStartSet('bird'), null, '可拼词应返回 null');
   assert.ok(steps);
@@ -68,6 +68,22 @@ test('plan 给的是 sight 类型、暂无音源', () => {
   assert.strictEqual(sight.plan('bird'), null, '可拼词不该走认读体');
 });
 
+test('人工表 SILENT：here / hour / how / sure 的末块是哑块', () => {
+  ['here', 'hour', 'how', 'sure'].forEach((w) => {
+    assert.deepStrictEqual(Array.from(sight.silentSetOf(w)), [1], w + ' 的哑块下标不对');
+  });
+  assert.deepStrictEqual(Array.from(sight.silentSetOf('should')), [2], 'block_units 的哑块要照旧读得到');
+  assert.deepStrictEqual(Array.from(sight.silentSetOf('school')), [], '正常词不该有哑块');
+});
+
+test('three 字母单音节词整读（one）', () => {
+  assert.deepStrictEqual(sight.chunksOf('one'), ['one'], 'one 应整读一块');
+  assert.strictEqual(sight.hasChunks('one'), false, 'one 不该进认读池');
+});
+
 console.log('');
 console.log(failed ? 'FAIL ' + failed : 'SIGHT_OK');
 process.exit(failed ? 1 : 0);
+
+
+

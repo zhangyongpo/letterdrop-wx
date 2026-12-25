@@ -1,6 +1,6 @@
 // Copyright (c) 2026 zhangyongpo. SPDX-License-Identifier: Apache-2.0
 // data/sight_units.js
-// 「认读体」切分表：整体认读的 95 个词，每个词切成 1–3 个认读体。
+// 「认读体」切分表：整体认读的 97 个词，每个词切成 1–4 个认读体。
 // 认读体不是音素，也不是普通音节，而是「一眼认下来、整块记住」的字母组：
 //   two  → t + wo         （wo 读 /uː/，只有这个词这样，只能整块记）
 //   what → wh + at        （wh 在这里读 /w/，不是 /hw/）
@@ -9,7 +9,7 @@
 // 纯数据，不碰平台 API；tools/check_sight.js 会核对「拼回去等于原词」。
 
 const SPLIT = {
-  another: [['a', 'ə'], ['no', 'nʌ'], ['th', 'ð'], ['er', 'ə']],
+  another: [['a', 'ə'], ['no', 'nʌ'], ['ther', 'ðə']],
   answer: [['an', 'ɑːn'], ['sw', 's'], ['er', 'ə']],
   any: [['a', 'e'], ['ny', 'ni']],
   autumn: [['au', 'ɔː'], ['tu', 'tə'], ['mn', 'm']],
@@ -17,7 +17,7 @@ const SPLIT = {
   behind: [['be', 'bɪ'], ['hind', 'haɪnd']],
   bookshelf: [['book', 'bʊk'], ['shelf', 'ʃelf']],
   bookshop: [['book', 'bʊk'], ['shop', 'ʃɒp']],
-  brother: [['bro', 'brʌ'], ['th', 'ð'], ['er', 'ə']],
+  brother: [['bro', 'brʌ'], ['ther', 'ðə']],
   busy: [['bu', 'bɪ'], ['sy', 'zi']],
   children: [['chil', 'tʃɪl'], ['dren', 'drən']],
   chinese: [['chi', 'tʃaɪ'], ['ne', 'niː'], ['se', 'z']],
@@ -51,7 +51,7 @@ const SPLIT = {
   ice: [['i', 'aɪ'], ['ce', 's']],
   island: [['is', 'aɪ'], ['land', 'lənd']],
   kind: [['ki', 'kaɪ'], ['nd', 'nd']],
-  listen: [['lis', 'lɪ'], ['ten', 'sən']],
+  listen: [['li', 'lɪ'], ['sten', 'sən']],
   love: [['lo', 'lʌ'], ['ve', 'v']],
   magic: [['ma', 'mæ'], ['gic', 'dʒɪk']],
   many: [['ma', 'me'], ['ny', 'ni']],
@@ -59,16 +59,16 @@ const SPLIT = {
   money: [['mo', 'mʌ'], ['ney', 'ni']],
   monkey: [['mon', 'mʌŋ'], ['key', 'ki']],
   month: [['mon', 'mʌn'], ['th', 'θ']],
-  mother: [['mo', 'mʌ'], ['th', 'ð'], ['er', 'ə']],
+  mother: [['mo', 'mʌ'], ['ther', 'ðə']],
   my: [['m', 'm'], ['y', 'aɪ']],
   no: [['n', 'n'], ['o', 'əʊ']],
   number: [['num', 'nʌm'], ['ber', 'bə']],
   of: [['o', 'ɒ'], ['f', 'v']],
   often: [['of', 'ɒf'], ['ten', 'ən']],
   old: [['o', 'əʊ'], ['ld', 'ld']],
-  one: [['o', 'wʌ'], ['ne', 'n']],
+  one: [['one', 'wʌn']],
   orange: [['or', 'ɒr'], ['an', 'æn'], ['ge', 'dʒ']],
-  other: [['o', 'ʌ'], ['th', 'ð'], ['er', 'ə']],
+  other: [['o', 'ʌ'], ['ther', 'ðə']],
   pencil: [['pen', 'pen'], ['cil', 'sl']],
   please: [['plea', 'pliː'], ['se', 'z']],
   science: [['sci', 'saɪ'], ['en', 'en'], ['ce', 's']],
@@ -76,7 +76,7 @@ const SPLIT = {
   she: [['sh', 'ʃ'], ['e', 'iː']],
   so: [['s', 's'], ['o', 'əʊ']],
   some: [['so', 'sʌ'], ['me', 'm']],
-  sugar: [['sug', 'ʃʊ'], ['ar', 'ɡə']],
+  sugar: [['su', 'ʃʊ'], ['gar', 'ɡə']],
   sure: [['su', 'ʃʊə'], ['re', '']],
   that: [['th', 'ð'], ['at', 'æt']],
   the: [['th', 'ð'], ['e', 'ə']],
@@ -108,4 +108,17 @@ const SPLIT = {
   yours: [['y', 'j'], ['ours', 'ɔːz']]
 };
 
-module.exports = { SPLIT };
+// 哑块：该词里「不发声」的块下标（认读模式下单独隔离显示，点它不播音）。
+// 这里只收人工表里的词；音图可切词的哑块由 tools/gen_block_units.js 写进 data/block_units.js。
+const SILENT = {
+  here: [1],
+  hour: [1],
+  how: [1],
+  sure: [1],
+};
+
+module.exports = { SPLIT, SILENT };
+
+
+
+

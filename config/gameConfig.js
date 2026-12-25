@@ -104,6 +104,15 @@ const WORD_BANK = [
   { en: 'ear', zh: '耳朵', module: 10 }
 ];
 
+
+// ---- 字母弹球（替代字母点点）----
+const BALL_COLS = 8;                 // 列数固定（行数按屏幕高度算）
+const BALL_RADIUS_MAX = 22;          // 球半径上限；窄屏按宽度反算
+const BALL_CHAIN_OPTIONS = [2, 3, 4];// 难度：连几个相邻球才消
+const BALL_DEFAULT_CHAIN = 2;        // 默认简单（字母顺序相连 2 个即消）
+const BALL_MAX_BOUNCE = 5;           // 最多回弹次数（超出即作废）
+const BALL_TOP_BOUNCE = false;       // 天花板是否回弹：false = 触顶即吸附到顶行
+
 module.exports = {
   LETTERS,
   FIND_LETTER_ENABLED,
@@ -129,5 +138,11 @@ module.exports = {
   DICT_DEFAULT_INTERVAL_IDX,
   DICT_DEFAULT_MODE,
   DICT_GAP_MS,
+  BALL_COLS,
+  BALL_RADIUS_MAX,
+  BALL_CHAIN_OPTIONS,
+  BALL_DEFAULT_CHAIN,
+  BALL_MAX_BOUNCE,
+  BALL_TOP_BOUNCE,
   WORD_BANK
 };

@@ -92,13 +92,14 @@ test('可切词也进了词池（school / eraser / picture / classroom）', () =
     assert.ok(!sight.has(w), w + ' 不该同时是整词（两层数据重叠）');
   });
   assert.deepStrictEqual(sight.chunksOf('school'), ['s', 'ch', 'oo', 'l'], 'school 块不对');
-  assert.deepStrictEqual(sight.chunksOf('mother'), ['mo', 'th', 'er'], 'mother 应走人工认读体');
+  assert.deepStrictEqual(sight.chunksOf('mother'), ['mo', 'ther'], 'mother 应走人工认读体');
 });
 
-test('纯单字母块的词不进认读池（let / in 跟拼写重复）', () => {
-  assert.ok(!sight.hasChunks('let'), 'let 不该进池');
-  assert.ok(!sight.hasChunks('in'), 'in 不该进池');
-  assert.ok(!new Set(ALL).has('let'), 'let 出现在词池里');
+test('全单字母块的词也能进认读池（按单元练，let / in 要能练）', () => {
+  assert.ok(sight.hasChunks('let'), 'let 应进池');
+  assert.ok(sight.hasChunks('in'), 'in 应进池');
+  assert.deepStrictEqual(sight.chunksOf('let'), ['le', 't'], 'let 应按逐字母分块');
+  assert.ok(new Set(ALL).has('let'), 'let 应出现在词池里');
 });
 
 test('候选按读音块分块，块内字母保序、下标连续', () => {
@@ -273,3 +274,5 @@ test('点开中文后，释义在按钮上方一排，且不压候选块', () =>
 console.log('');
 console.log(failed ? 'FAIL ' + failed : 'SIGHT_SPELL_OK');
 process.exit(failed ? 1 : 0);
+
+

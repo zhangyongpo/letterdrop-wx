@@ -1,13 +1,13 @@
 // Copyright (c) 2026 zhangyongpo. SPDX-License-Identifier: Apache-2.0
 // tools/check_nav.js
 // 首页（导航页）自检：听音两玩 + 年级册次 + 单元标题一页直达，点单元才进八种练习
-//   1) 首页卡片 = 字母掉落 / 字母点点 + 当前册的全部单元，顺序与册数据一致
+//   1) 首页卡片 = 字母掉落 / 字母弹球 + 当前册的全部单元，顺序与册数据一致
 //   2) 卡片互不重叠、都在屏内、不压标题与副标
 //   3) 6 个册次 chip 顺序正确、在单元卡上方
 //   4) 点 chip 只切册不跳页，单元卡随之换成该册的单元
 //   5) 点单元 → 进入该单元的「选择练习模式」页（spellMode）
 //   6) 模式页里点「单词拼写」→ spellConfig，选单元这套流程没被改坏
-//   7) 点「字母点点」到 dotConfig，返回键回首页
+//   7) 点「字母弹球」到 ballConfig，返回键回首页
 // 运行：node tools/check_nav.js
 
 const path = require('path');
@@ -91,7 +91,7 @@ test('首页 = 听音两卡 + 全部单元 + 当前册各单元 + 底部词典',
   const units = BOOKS[dbg.navBook()].chapters;
   const practice = cards.filter((c) => c.key !== 'dict' && c.key !== 'today');
   assert.strictEqual(practice.length, 2 + units.length + 2, '应 ' + (2 + units.length + 2) + ' 张练习卡（含全部单元+听音辨音），实际 ' + practice.length);
-  assert.deepStrictEqual(practice.slice(0, 2).map((c) => c.key), ['drop', 'dot']);
+  assert.deepStrictEqual(practice.slice(0, 2).map((c) => c.key), ['dot', 'ball']);
   assert.deepStrictEqual(practice.slice(2).map((c) => c.id), units.map((u) => u.id).concat(['all', '__minpair']),
     '单元顺序 = 册数据顺序 + 全部单元 + 听音辨音（末两张）');
   assert.ok(practice.slice(2).every((c) => c.key === 'unit'), '后端卡片都应是单元卡');
@@ -220,11 +220,25 @@ test('模式页里点「单词拼写」仍进 spellConfig', () => {
   assert.strictEqual(dbg.state(), 'spellConfig', '应进 spellConfig，实际 ' + dbg.state());
 });
 
-test('点「字母点点」到 dotConfig，其返回键回首页', () => {
+test('点「字母点点」到 dotConfig，返回键回首页，选时长能开局', () => {
   dbg.goNav();
   const d = dbg.navCards().find((x) => x.key === 'dot');
+  assert.ok(d, '首页应有「字母点点」卡');
   dbg.tapAt(d.rect.x + d.rect.w / 2, d.rect.y + d.rect.h / 2);
   assert.strictEqual(dbg.state(), 'dotConfig', '应到 dotConfig，实际 ' + dbg.state());
+  dbg.goBack();
+  assert.strictEqual(dbg.state(), 'nav', '返回应回首页，实际 ' + dbg.state());
+  dbg.dotStart(30000);
+  assert.strictEqual(dbg.state(), 'dotMode', '选时长开始后应进 dotMode，实际 ' + dbg.state());
+  const st = dbg.dotState();
+  assert.ok(st && st.n > 0, '开局屏幕应有字母，实际 ' + (st && st.n));
+  dbg.goNav();
+});
+test('点「字母弹球」到 ballConfig，其返回键回首页', () => {
+  dbg.goNav();
+  const d = dbg.navCards().find((x) => x.key === 'ball');
+  dbg.tapAt(d.rect.x + d.rect.w / 2, d.rect.y + d.rect.h / 2);
+  assert.strictEqual(dbg.state(), 'ballConfig', '应到 ballConfig，实际 ' + dbg.state());
   dbg.goBack();
   assert.strictEqual(dbg.state(), 'nav', '返回应回首页，实际 ' + dbg.state());
 });
@@ -280,3 +294,4 @@ test('没有到期错词：首页不出现「复习」pill', () => {
 console.log('');
 console.log(failed ? 'FAIL ' + failed : 'NAV_OK');
 process.exit(failed ? 1 : 0);
+

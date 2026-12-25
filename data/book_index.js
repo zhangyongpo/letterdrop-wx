@@ -11,9 +11,8 @@
 // 分包只放发音 mp3（32kHz / 32kbps 单声道 MPEG-1 Layer III）；
 // 词表 JS 体积极小，留在主包，保证首启即可显示章节列表。
 //
-// ⚠️ 五下/六下（2027 春新版）教材词汇表尚未公开，暂未收录；
-//    网上流传的五下/六下词表均属 2013 审定旧版，已单独存于
-//    data/words_b56_legacy.js（不接入游戏），切勿直接加进 BOOKS/GRADES。
+// ⚠️ 五下/六下（2027 春新版）教材词汇表尚未公开，暂不收录。
+//    2013 审定旧版词表已弃用（原 data/words_b56_legacy.js，备份在 D:\his）。
 
 const { BOOK } = require('./words');
 const { BOOKS_456 } = require('./words_g456');
@@ -105,3 +104,8 @@ module.exports = {
   BOOKS, GRADES, GRADES_JOININ, GRADES_PEP,
   slug, audioWordsFor, audioWordsAll, packageRoot, cnPackageRoot
 };
+
+
+
+
+
