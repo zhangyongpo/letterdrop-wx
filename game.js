@@ -278,6 +278,7 @@ const flash = require('./utils/flash');
 const phoneme = require('./utils/phoneme');
 const sight = require('./utils/sight');
 const ballLib = require('./utils/ballDrop');   // 字母连珠：网格格位 / 弹道 / 落点
+const sfx = require('./utils/sfx');             // 短音效：连珠消除 / 失败（与单词录音分开的实例）
 const { WHOLE: WHOLE_WORDS } = require('./data/whole_words');
 const WHOLE_SET = new Set(WHOLE_WORDS);
 const SENTENCES = require('./data/sentences');   // 每词一句真实用法句（只作题面，不朗读）
@@ -1051,6 +1052,7 @@ let dotTimeSel = 30000;         // 选中的单局总用时（ms），默认 30 
 let dotTimeLeft = 0;            // 本局剩余总用时（ms）
 let dotConfigBack = null;       // 二级页返回按钮（左上角，回到 home）
 let dotConfigOpts = [];         // 二级页时间选项卡片（{rect, ms}）
+let dotConfigPickMs = 0;        // 本页刚进来不预选任何时长（0 = 未选），点哪个直接开局
 let dotConfigStart = null;      // 二级页“开始”按钮
 let dotWin = false;             // 本局是否成功（限时内清空整屏）
 let dotEndReason = '';          // 结束原因：'win' | 'timeout' | 'dead' | ''
@@ -2020,6 +2022,7 @@ let ballFlashUntil = 0;
 let ballExitBtn = null;
 let ballConfigOpts = [];
 let ballConfigStart = null;
+let ballConfigPick = -1;            // 本页刚进来不预选任何档位（-1 = 未选），点哪档直接开局
 let ballConfigBack = null;
 let ballDragLast = null;
 let ballAimStart = null;   // 空白处左右滑动的起点（相对调角）
@@ -2231,6 +2234,7 @@ function startBall() {
 }
 
 function enterBallConfig() {
+  ballConfigPick = -1;              // 进页面时三档都不高亮，避免「看着像已经选好、不知道要点」
   state = 'ballConfig';
   markDirty();
 }
@@ -2377,13 +2381,14 @@ function updateBall(dt) {
   const crushed = ballPressDown();
   // 落子结算：看落点这颗能连成几条字母顺序线，够门槛就自动消
   const cleared = ballAutoClear(land.col, land.row);
-  if (crushed) { ballOver = true; lives = 0; endGame(); return; }
+  if (crushed) { ballOver = true; lives = 0; sfx.playFail(); endGame(); return; }
   if (cleared > 0) { markDirty(); return; }
   ballCombo = 0;   // 这一发没消，连击断掉
   // 失败判定：球落到最底行（压到发射器门口）即结束
   if (land.row <= 0) {
     ballOver = true;
     lives = 0;
+    sfx.playFail();
     endGame();
     return;
   }
@@ -2508,6 +2513,7 @@ function ballClearGroup(group) {
   // 消完立刻重力补位（列内空档压实）：球墙保持密实，最高点不会被空档虚高
   ballGravity();
   if (score > ballBest) ballBest = progress.touchLetterBest('ball', score);
+  sfx.playClear(ballCombo);   // 连击越高音越亮：x1 → x8 四档
   ballMsg('消 ' + n + ' 个 +' + gain + (mult > 1 ? '（连击 x' + mult + '）' : ''), 900);
   ballUpdatePreview();
   markDirty();
@@ -2726,7 +2732,7 @@ function drawBallConfig() {
   opts.forEach((o, i) => {
     const rect = { x: gx + i * (mW + gGap), y: gy, w: mW, h: mH };
     ballConfigOpts.push({ rect: rect, n: o.i });
-    drawSelectCard(rect, o.title, '', ballDifficulty === o.i, titleFs);
+    drawSelectCard(rect, o.title, '', ballConfigPick === o.i, titleFs);
   });
 }
 
@@ -6209,6 +6215,7 @@ function enterSpellConfig() {
 
 // 字母点点二级页（dotConfig）：选择单局总用时 30 / 60 / 90 / 120 秒后进入游戏
 function enterDotConfig() {
+  dotConfigPickMs = 0;            // 进页面时四档都不高亮，避免「看着像已经选好、不知道要点」
   state = 'dotConfig';
 }
 
@@ -6253,7 +6260,7 @@ function drawDotConfig() {
     const col = i % 2, row = Math.floor(i / 2);
     const rect = { x: gx + col * (mW + gGap), y: gy + row * (mH + gGap), w: mW, h: mH };
     dotConfigOpts.push({ rect, ms: t.ms });
-    drawSelectCard(rect, t.title, t.sub, dotTimeSel === t.ms, titleFs);
+    drawSelectCard(rect, t.title, t.sub, dotConfigPickMs === t.ms, titleFs);
   });
 
   // 不再有「开始」按钮：点哪个时长就直接开局
@@ -8031,7 +8038,7 @@ function judgeOrder() {
         orderCombo += 1;
         orderScore += 10 * Math.min(8, orderCombo);   // 连对递增，封顶 ×8
       }
-      speakWord(orderFocus ? orderFocus.en : '');
+      // 排对后不再自动读音：拼句子页全程静默，要听自己点喇叭（页面底部 / 弹框「听发音」）
       progress.recordCorrect(currentGradeId, orderFocus ? orderFocus.en : '', orderFocus ? orderFocus.cn : '', 'order');
     }
     return true;
@@ -8097,6 +8104,13 @@ function orderDialogLines(sent, maxLines) {
 }
 
 // 绘制「单词连句子」：与单词拼写同一套视觉（暖色背景、四线三格、底部喇叭）
+// 候选块是否为这一句的重点词（喇叭读的那个）。只比英文小写，忽略大小写与标点。
+function isOrderFocusWord(c) {
+  if (!c || !orderFocus || !orderFocus.en) return false;
+  const norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z']/g, ''); };
+  return norm(c.word) === norm(orderFocus.en);
+}
+
 function drawOrder() {
   ctx.fillStyle = tone(bgGrad);
   ctx.fillRect(0, 0, W, H);
@@ -8265,31 +8279,66 @@ function drawOrder() {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = tone(inkText(c.selected ? 'rgba(90,45,0,0.5)' : '#5a2d00'));
       ctx.fillText(c.word, rx + it.bw / 2, ry2 + blkH / 2 + 1);
+      // 本单元重点词：右上角一颗小橙点（喇叭读的就是它），和普通词块区分开
+      if (isOrderFocusWord(c)) {
+        // 白圈垫底 + 深棕点：块底色五花八门（橙/红/蓝/绿），只有带白圈才各省色上都看得见
+        ctx.beginPath();
+        ctx.arc(rx + it.bw - 9, ry2 + 9, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = tone("#ffffff");
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(rx + it.bw - 9, ry2 + 9, 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = tone(inkTitle('#5a2d00'));
+        ctx.fill();
+      }
       orderRects.push({ x: rx - 4, y: ry2 - 4, w: it.bw + 8, h: blkH + 8, idx: it.ci });
       rx += it.bw + blkGap;
     });
     ry2 += blkH + blkRowGap;
   });
 
-  // 底部：听重点词；连错三次后右侧再出现「查看答案」，两个按钮整组水平居中
-  const spkSize = 84;
-  const helpW = 148;
-  const helpGap = 12;
+  // 底部整组压成一行：喇叭 + 「hello · 你好」+ 查看答案（连错三次才出现）。
+  // 这个页面用户基本只盯句子，底部留两行纯属浪费，横排一行、整组居中，且全部落在安全区内。
+  const spkSize = 72;
+  const helpW = 112;
+  const gapX = 12;
+  const rowY = footTop + Math.round((CONTENT_BOTTOM - footTop - spkSize) / 2);
   const showHelp = orderWrongCount >= 3 && !orderSolved && !orderAnswerOpen;
-  const groupW = showHelp ? spkSize + helpGap + helpW : spkSize;
-  const gx = W / 2 - groupW / 2;
-  orderSpkBtn = { x: gx, y: footTop + 16, w: spkSize, h: spkSize };
+  const cn2 = String((orderFocus && orderFocus.cn) || '').split(/[；;，,/]/)[0] || '';
+  let infoTxt = (orderFocus && orderFocus.en) ? (orderFocus.en + (cn2 ? ' · ' + cn2 : '')) : '';
+  // 文字宽了先缩字号（14→11），还不够才截中文，保证一行放得下、不挤到按钮
+  let infoFs = 14;
+  let infoW = 0;
+  if (infoTxt) {
+    const room = W - 32 - spkSize - gapX - (showHelp ? helpW + gapX : 0);
+    ctx.font = infoFs + 'px sans-serif';
+    infoW = measureTextCached(infoTxt);
+    while (infoFs > 11 && infoW > room) {
+      infoFs -= 1;
+      ctx.font = infoFs + 'px sans-serif';
+      infoW = measureTextCached(infoTxt);
+    }
+    const minLen = (orderFocus.en || '').length + 1;
+    while (infoTxt.length > minLen && infoW > room) {
+      infoTxt = infoTxt.slice(0, -1);
+      infoW = measureTextCached(infoTxt);
+    }
+  }
+  const groupW = spkSize + (infoTxt ? gapX + infoW : 0) + (showHelp ? gapX + helpW : 0);
+  const gx = Math.max(16, W / 2 - groupW / 2);
+  const rowCy = rowY + spkSize / 2;
+  orderSpkBtn = { x: gx, y: rowY, w: spkSize, h: spkSize };
   drawSpeaker(orderSpkBtn);
-  if (orderFocus && orderFocus.cn) {
-    ctx.fillStyle = tone(inkSub('#a06a33'));
-    ctx.font = '16px sans-serif';
-    ctx.textAlign = 'center';
+  if (infoTxt) {
+    ctx.font = infoFs + 'px sans-serif';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(orderFocus.cn, orderSpkBtn.x + spkSize / 2, footTop + 16 + spkSize + 14);
+    ctx.fillStyle = tone(inkSub('#a06a33'));
+    ctx.fillText(infoTxt, gx + spkSize + gapX, rowCy);
   }
   orderHelpBtn = null;
   if (showHelp) {
-    const hb = { x: gx + spkSize + helpGap, y: footTop + 16, w: helpW, h: spkSize };
+    const hb = { x: gx + spkSize + (infoTxt ? gapX + infoW : 0) + gapX, y: rowY, w: helpW, h: spkSize };
     orderHelpBtn = hb;
     ctx.fillStyle = tone('#ffffff');
     roundRectPath(ctx, hb.x, hb.y, hb.w, hb.h, 18);
@@ -8299,7 +8348,7 @@ function drawOrder() {
     roundRectPath(ctx, hb.x, hb.y, hb.w, hb.h, 18);
     ctx.stroke();
     ctx.fillStyle = tone(inkText('#ff7a18'));
-    ctx.font = '26px sans-serif';
+    ctx.font = '21px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('查看答案', hb.x + hb.w / 2, hb.y + hb.h / 2);
@@ -9923,7 +9972,7 @@ function handleTouchStart(e) {
   } else if (state === 'dotConfig') {
     if (hit(dotConfigBack, px, py)) { state = 'nav'; return; } // 返回找字母主页
     for (const opt of dotConfigOpts) {
-      if (hit(opt.rect, px, py)) { dotTimeSel = opt.ms; startDot(); return; } // 点时长即开局
+      if (hit(opt.rect, px, py)) { dotConfigPickMs = opt.ms; dotTimeSel = opt.ms; startDot(); return; } // 点时长即开局
     }
   } else if (state === 'match') {
     if (hit(matchBackBtn, px, py)) { state = 'spellMode'; return; }
@@ -10136,7 +10185,7 @@ function handleTouchStart(e) {
     if (ballConfigBack && hit(ballConfigBack, px, py)) { state = 'nav'; return; }
     if (ballConfigOpts) {
       for (const o of ballConfigOpts) {
-        if (hit(o.rect, px, py)) { ballDifficulty = o.n; ballMinChain = BALL_DEFAULT_CHAIN; markDirty(); startBall(); return; } // 点档位即开局
+        if (hit(o.rect, px, py)) { ballConfigPick = o.n; ballDifficulty = o.n; ballMinChain = BALL_DEFAULT_CHAIN; markDirty(); startBall(); return; } // 点档位即开局
       }
     }
   } else if (state === 'dotMode') {
